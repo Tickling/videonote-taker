@@ -4,6 +4,7 @@ import type { ChatPrompt } from '@shared/prompts';
 import { isJsonModeUnsupported, isModelUnavailable, rankModels, reasoningParams } from '@shared/modelSelection';
 import { ModelRouter, parseRateLimit, RateLimitExhaustedError, SkipModelError, type RateLimitInfo } from '@shared/modelRouter';
 import { LlmResponseCache } from '../../adapters/LlmResponseCache';
+import { isLocationBlocked, unwrapArrayErrors } from './providerFetch';
 import type { Screenshot } from '@domain/entities/Screenshot';
 import type { Summary } from '@domain/entities/Summary';
 import type { Transcript } from '@domain/entities/Transcript';
@@ -73,6 +74,7 @@ export class OpenAICompatibleSummaryProvider implements ISummaryService {
       apiKey,
       baseURL: this.config.baseURL,
       dangerouslyAllowBrowser: true,
+      fetch: unwrapArrayErrors,
       // 429 разбираем сами (переключение на другую модель); SDK повторяет только сбои сети
       maxRetries: 2,
       timeout: 180_000,
@@ -99,14 +101,15 @@ export class OpenAICompatibleSummaryProvider implements ISummaryService {
 
     /** Один запрос к конкретной модели (с повтором без JSON-режима, если он не поддерживается). */
     const ask = async (model: string, prompt: ChatPrompt, lane: number): Promise<string> => {
+      // Сначала с JSON-режимом и ограничением рассуждений; если провайдер отверг запрос (400),
+      // повторяем «голым» запросом без дополнительных параметров
       for (const jsonMode of [true, false]) {
         try {
           const response = await client.chat.completions.create({
             model,
             temperature: 0.3,
             max_tokens: maxTokens(prompt),
-            ...(jsonMode ? { response_format: { type: 'json_object' as const } } : {}),
-            ...reasoningParams(model),
+            ...(jsonMode ? { response_format: { type: 'json_object' as const }, ...reasoningParams(model) } : {}),
             messages: [
               { role: 'system', content: prompt.system },
               { role: 'user', content: prompt.user },
@@ -120,6 +123,10 @@ export class OpenAICompatibleSummaryProvider implements ISummaryService {
           const status = error instanceof OpenAI.APIError ? error.status : undefined;
           const message = error instanceof Error ? error.message : String(error);
           if (jsonMode && isJsonModeUnsupported(status, message)) continue;
+          if (jsonMode && status === 400 && !isLocationBlocked(message) && !/api[ _-]?key/i.test(message)) {
+            this.logger.warn('request rejected, retrying without extra params', { model, message });
+            continue;
+          }
           if (isModelUnavailable(status, message)) {
             this.logger.warn('model unavailable, trying next', { model, status });
             this.unavailable.add(model);
@@ -186,17 +193,18 @@ export class OpenAICompatibleSummaryProvider implements ISummaryService {
     } catch (error) {
       this.logger.error('llm request failed', { provider: this.config.id, error: String(error) });
       const name = this.config.name;
+      const blocked = error instanceof OpenAI.APIError && isLocationBlocked(error.message);
+      if (blocked) {
+        throw new SummarizationError(
+          `${name} недоступен в вашей стране (Google не пускает к Gemini API без VPN). Включите VPN или выберите Groq / OpenRouter в строке «Нейросеть».`,
+          'PROVIDER_UNAVAILABLE',
+        );
+      }
       if (error instanceof OpenAI.AuthenticationError || error instanceof OpenAI.PermissionDeniedError) {
-        if (/location|region|country/i.test(error.message)) {
-          throw new SummarizationError(`${name} недоступен в вашей стране. Включите VPN или выберите другой бесплатный провайдер в настройках ⚙️.`);
-        }
         throw new InvalidApiKeyError(this.config.id);
       }
       if (error instanceof OpenAI.BadRequestError && /api[ _-]?key not valid|invalid api[ _-]?key/i.test(error.message)) {
         throw new InvalidApiKeyError(this.config.id);
-      }
-      if (error instanceof OpenAI.BadRequestError && /location|region|country/i.test(error.message)) {
-        throw new SummarizationError(`${name} недоступен в вашей стране. Включите VPN или выберите другой бесплатный провайдер в настройках ⚙️.`);
       }
       if (error instanceof RateLimitExhaustedError) {
         const minutes = Math.max(1, Math.ceil(error.waitMs / 60_000));
@@ -232,7 +240,7 @@ export class OpenAICompatibleSummaryProvider implements ISummaryService {
       if (error instanceof OpenAI.APIConnectionError) {
         throw new SummarizationError('Нет соединения с сервисом ИИ. Проверьте интернет и попробуйте снова.');
       }
-      throw new SummarizationError(`Не удалось создать конспект: ${error instanceof Error ? error.message : String(error)}`);
+      throw new SummarizationError(`${name}: не удалось создать конспект — ${error instanceof Error ? error.message : String(error)}. Попробуйте другую нейросеть в строке «Нейросеть».`);
     }
   }
 }

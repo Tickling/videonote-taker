@@ -49,8 +49,9 @@ export class SummaryServiceFactory {
           try {
             return await services[provider]!.generate(...args);
           } catch (error) {
-            // На другой провайдер переходим только при лимите; прочие ошибки показываем как есть
-            if (!(error instanceof DomainError) || error.code !== 'RATE_LIMITED') throw error;
+            // На другой провайдер переходим при лимите или если провайдер недоступен (страна);
+            // прочие ошибки показываем как есть
+            if (!(error instanceof DomainError) || (error.code !== 'RATE_LIMITED' && error.code !== 'PROVIDER_UNAVAILABLE')) throw error;
             logger?.warn('provider rate limited, switching', { from: provider });
             lastError = error;
           }
