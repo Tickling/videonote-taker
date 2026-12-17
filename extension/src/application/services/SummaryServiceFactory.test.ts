@@ -52,16 +52,18 @@ describe('SummaryServiceFactory', () => {
     await expect(factory({ summaryProvider: SummaryProvider.GEMINI }, { groq, gemini: service('gemini') }).getService()).rejects.toThrow(/Google Gemini/);
   });
 
-  it('on a rate limit switches to the next free provider that has a key', async () => {
+  it('on a rate limit switches to the next free provider that has a key (not to trial/paid ones)', async () => {
     const gemini = limited('gemini');
     const cerebras = service('cerebras');
+    const openrouter = service('openrouter');
     const { service: s } = await factory(
-      { summaryProvider: SummaryProvider.GEMINI, groqApiKey: null, extraApiKeys: { gemini: 'AIza1', cerebras: 'csk-1' } },
-      { groq, gemini, cerebras },
+      { summaryProvider: SummaryProvider.GEMINI, groqApiKey: null, extraApiKeys: { gemini: 'AIza1', cerebras: 'csk-1', openrouter: 'sk-or' } },
+      { groq, gemini, cerebras, openrouter },
     ).getService();
     const summary = await s.generate({ segments: [] } as never, 'educational' as never);
-    expect(summary.provider).toBe('cerebras');
+    expect(summary.provider).toBe('openrouter');
     expect(gemini.generate).toHaveBeenCalledOnce();
+    expect(cerebras.generate).not.toHaveBeenCalled(); // пробный кредит не тратим без спроса
     expect(groq.generate).not.toHaveBeenCalled(); // у Groq нет ключа
   });
 

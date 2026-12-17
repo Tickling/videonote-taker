@@ -3,9 +3,11 @@ import { LLM_CATALOG } from '@domain/valueObjects/LlmCatalog';
 import type { SummaryProvider } from '@domain/valueObjects/Providers';
 import { selectedModel, summaryApiKey } from '@domain/valueObjects/UserSettings';
 import { openSettings } from './actions';
+import { ResetInfo } from './components';
 import { useContainer, useSettings } from './hooks';
 
 const ADD = '__add__';
+const TAG = { free: 'бесплатно', trial: 'пробно $5', paid: 'платно' } as const;
 
 /**
  * Быстрое переключение нейросети прямо у кнопки «Создать конспект»: все провайдеры, для
@@ -32,6 +34,7 @@ export function ModelQuickSwitch() {
   const customMissing = custom && currentInfo && !currentInfo.models.some((m) => m.id === custom);
 
   return (
+    <div className="space-y-0.5">
     <label className="flex items-center gap-2 text-xs text-slate-600">
       <Brain size={14} className="shrink-0 text-orange-500" />
       <span className="shrink-0">Нейросеть:</span>
@@ -42,14 +45,14 @@ export function ModelQuickSwitch() {
         className="min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs focus:border-orange-400 focus:outline-none"
       >
         {providers.map((p) => (
-          <optgroup key={p.id} label={`${p.name} · ${p.free ? 'бесплатно' : 'платно'}`}>
+          <optgroup key={p.id} label={`${p.name} · ${TAG[p.access]}`}>
             <option value={`${p.id}|`}>
-              {p.name}: 🪄 авто{p.free ? ' (бесплатно)' : ''}
+              {p.name}: 🪄 авто ({TAG[p.access]})
             </option>
             {p.models.map((m) => (
               <option key={m.id} value={`${p.id}|${m.id}`}>
                 {m.label}
-                {p.free ? ' (бесплатно)' : ' (платно)'}
+                {` (${TAG[p.access]})`}
               </option>
             ))}
             {customMissing && p.id === settings.summaryProvider && <option value={current}>{custom}</option>}
@@ -58,5 +61,11 @@ export function ModelQuickSwitch() {
         <option value={ADD}>➕ Добавить другую бесплатную нейросеть…</option>
       </select>
     </label>
+    {currentInfo && (
+      <div className="pl-6">
+        <ResetInfo info={currentInfo} compact />
+      </div>
+    )}
+    </div>
   );
 }

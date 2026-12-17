@@ -1,6 +1,7 @@
 import { AlertTriangle, BookOpen, CheckCircle2, Loader2, Settings, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { SUPPORTED_LANGUAGES } from '@domain/valueObjects/Language';
+import { formatReset, nextDailyReset, type Access, type LlmProviderInfo } from '@domain/valueObjects/LlmCatalog';
 import { VIDEO_TYPES, VideoType } from '@domain/valueObjects/VideoType';
 import { VIDEO_TYPE_HINTS, VIDEO_TYPE_LABELS } from '@infrastructure/exporters/labels';
 import { openGuide, openSettings } from './actions';
@@ -242,6 +243,46 @@ export function FreeBadge() {
 
 export function PaidBadge() {
   return <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-semibold text-orange-800">Платно</span>;
+}
+
+export function TrialBadge() {
+  return <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">Пробно $5</span>;
+}
+
+export function AccessBadge({ access }: { access: Access }) {
+  return access === 'free' ? <FreeBadge /> : access === 'trial' ? <TrialBadge /> : <PaidBadge />;
+}
+
+/** Срок бесплатности и когда обновится лимит; время до сброса тикает раз в минуту. */
+export function ResetInfo({ info, compact }: { info: LlmProviderInfo; compact?: boolean }) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const next = nextDailyReset(info, now);
+  const resetShort =
+    info.reset.kind === 'midnight' && next
+      ? `дневной лимит обновится ${formatReset(next)}`
+      : info.reset.kind === 'rolling'
+        ? 'дневной лимит восстанавливается постепенно за сутки'
+        : 'лимит не обновляется';
+  if (compact) {
+    return (
+      <span className="block text-[11px] text-slate-500" data-testid="reset-info">
+        ⏳ {info.freeFor} · 🔄 {resetShort}
+      </span>
+    );
+  }
+  return (
+    <span className="mt-1 block space-y-0.5 text-xs text-slate-600" data-testid="reset-info">
+      <span className="block">⏳ <b>Сколько бесплатно:</b> {info.freeFor}</span>
+      <span className="block">
+        🔄 <b>Обновление лимита:</b> {info.resetText}
+        {next ? <span className="text-emerald-700"> — следующее {formatReset(next)}</span> : null}
+      </span>
+    </span>
+  );
 }
 
 /** Подсказка при первом запуске: бесплатный ключ Groq. */

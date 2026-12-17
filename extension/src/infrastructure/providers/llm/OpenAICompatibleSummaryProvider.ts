@@ -11,7 +11,7 @@ import { InvalidApiKeyError, MissingApiKeyError, SummarizationError } from '@dom
 import type { ILogger } from '@domain/ports/ILogger';
 import type { ISummaryService, SummaryOptions } from '@domain/ports/ISummaryService';
 import type { ISettingsRepository } from '@domain/ports/ISettingsRepository';
-import type { LlmProviderInfo } from '@domain/valueObjects/LlmCatalog';
+import { formatReset, nextDailyReset, type LlmProviderInfo } from '@domain/valueObjects/LlmCatalog';
 import { Timestamp } from '@domain/valueObjects/Timestamp';
 import { selectedModel, summaryApiKey } from '@domain/valueObjects/UserSettings';
 import type { VideoType } from '@domain/valueObjects/VideoType';
@@ -200,7 +200,12 @@ export class OpenAICompatibleSummaryProvider implements ISummaryService {
       }
       if (error instanceof RateLimitExhaustedError) {
         const minutes = Math.max(1, Math.ceil(error.waitMs / 60_000));
-        const when = minutes >= 90 ? `через ~${Math.round(minutes / 60)} ч` : `через ~${minutes} мин`;
+        const dailyReset = error.daily ? nextDailyReset(this.config) : null;
+        const when = dailyReset
+          ? `${formatReset(dailyReset)}, когда лимит обновится,`
+          : minutes >= 90
+            ? `через ~${Math.round(minutes / 60)} ч`
+            : `через ~${minutes} мин`;
         throw new SummarizationError(
           `${error.daily ? 'Дневной' : 'Бесплатный'} лимит ${name} исчерпан у всех моделей. ` +
             `Готовые части сохранены — нажмите «Повторить» ${when} или выберите другой бесплатный провайдер в настройках ⚙️: конспект продолжится с места остановки.`,
@@ -212,6 +217,12 @@ export class OpenAICompatibleSummaryProvider implements ISummaryService {
           this.config.free
             ? `Достигнут бесплатный лимит ${name}. Подождите минуту и нажмите «Повторить» — готовые части сохранены.`
             : `${name}: превышен лимит или закончился баланс.`,
+          'RATE_LIMITED',
+        );
+      }
+      if (error instanceof OpenAI.APIError && error.status === 402) {
+        throw new SummarizationError(
+          `${name}: нет оплаченного доступа к API (закончился кредит или бесплатный режим не даёт API). Пополните баланс или выберите бесплатного провайдера в настройках ⚙️.`,
           'RATE_LIMITED',
         );
       }

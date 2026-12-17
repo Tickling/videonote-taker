@@ -1,9 +1,10 @@
 import { ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import type { LlmProviderInfo } from '@domain/valueObjects/LlmCatalog';
-import { cx, FreeBadge, PaidBadge } from '../shared/components';
+import { AccessBadge, cx, ResetInfo } from '../shared/components';
 
 const CUSTOM = '__custom__';
+const ACCESS_SHORT = { free: 'бесплатно', trial: 'пробный кредит', paid: 'платно' } as const;
 
 /** Карточка провайдера: название, «Бесплатно»/«Платно», чем хорош, есть ли ключ. */
 export function ProviderOption({ info, checked, hasKey, onChange }: { info: LlmProviderInfo; checked: boolean; hasKey: boolean; onChange: () => void }) {
@@ -15,10 +16,11 @@ export function ProviderOption({ info, checked, hasKey, onChange }: { info: LlmP
       <input type="radio" checked={checked} onChange={onChange} className="mt-0.5 accent-orange-500" />
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-900">
-          {info.name} {info.free ? <FreeBadge /> : <PaidBadge />}
+          {info.name} <AccessBadge access={info.access} />
           {hasKey && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-normal text-slate-600">🔑 ключ добавлен</span>}
         </span>
         <span className="block text-xs text-slate-500">{info.tagline}</span>
+        <ResetInfo info={info} compact />
       </span>
     </label>
   );
@@ -50,7 +52,7 @@ export function ModelPicker({ info, value, onChange }: { info: LlmProviderInfo; 
           {info.models.map((m) => (
             <option key={m.id} value={m.id}>
               {m.label}
-              {m.note ? ` — ${m.note}` : ''} · {info.free ? 'бесплатно' : 'платно'}
+              {m.note ? ` — ${m.note}` : ''} · {ACCESS_SHORT[info.access]}
             </option>
           ))}
           <option value={CUSTOM}>✏️ Своя модель (вписать название)…</option>
@@ -88,9 +90,10 @@ export function KeyHowTo({ info }: { info: LlmProviderInfo }) {
         Открыть страницу ключей <ExternalLink size={12} />
       </a>
       <p className="mt-2 text-xs text-slate-500">
-        {info.free ? 'Лимиты бесплатного тарифа: ' : 'Стоимость: '}
+        {info.free ? 'Лимиты бесплатного тарифа: ' : 'Условия: '}
         {info.limits}
       </p>
+      <ResetInfo info={info} />
     </details>
   );
 }

@@ -266,14 +266,15 @@ await settings.screenshot({ path: join(out, '2-settings-saved.png'), fullPage: t
   const options = await settings.getByTestId('model-select').locator('option').allTextContents();
   check(
     'настройки: бесплатные нейросети из коробки, модели с пометкой «бесплатно»',
-    free >= 5 && names.every((n) => n > 0) && options.some((o) => o.includes('GPT-OSS 120B') && o.includes('бесплатно')) && options[0].includes('Авто'),
+    free >= 4 && (await settings.getByText('Пробно $5', { exact: true }).count()) === 1 && (await settings.getByTestId('reset-info').count()) >= 6 && names.every((n) => n > 0) && options.some((o) => o.includes('GPT-OSS 120B') && o.includes('бесплатно')) && options[0].includes('Авто'),
     `бесплатных: ${free}, моделей Groq: ${options.length - 2}`,
   );
   // Переключение на Gemini: появляется его инструкция и модели
   await settings.locator('[data-provider="gemini"]').click();
   await settings.getByText('Как получить бесплатный ключ Google Gemini').waitFor();
   const geminiOptions = await settings.getByTestId('model-select').locator('option').allTextContents();
-  check('настройки: у Gemini свои модели и инструкция по ключу', geminiOptions.some((o) => o.includes('Gemini 2.5 Flash')) && (await settings.getByText('aistudio.google.com/apikey', { exact: false }).count()) > 0);
+  const resetLine = (await settings.getByText(/следующее в \d\d:\d\d \(через/).first().textContent()) ?? '';
+  check('настройки: у Gemini свои модели, инструкция, срок и время обновления лимита', geminiOptions.some((o) => o.includes('Gemini 2.5 Flash')) && (await settings.getByText('aistudio.google.com/apikey', { exact: false }).count()) > 0 && (await settings.getByText('Бессрочно, без карты').count()) > 0 && resetLine.length > 0, resetLine.slice(resetLine.indexOf('следующее')));
   await settings.getByRole('button', { name: 'Сохранить' }).click();
   await settings.getByText('нужен ключ — инструкция ниже').waitFor();
   check('настройки: без ключа Gemini сохранить нельзя — подсказка', true);
