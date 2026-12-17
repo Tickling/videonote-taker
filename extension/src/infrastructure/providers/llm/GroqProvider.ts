@@ -21,6 +21,8 @@ export class GroqProvider extends OpenAICompatibleSummaryProvider {
         // Бесплатный Groq: ~8 тыс. токенов в минуту на модель — запрос + ответ должны влезать
         maxCharsPerRequest: 10_000,
         maxOutputTokens: 3_500,
+        // Части длинного видео пишутся сразу в 4 моделях — у каждой свой лимит токенов в минуту
+        maxParallel: 4,
       },
       settings,
       logger,

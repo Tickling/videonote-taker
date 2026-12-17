@@ -4,6 +4,8 @@ import type { PromptSegment, RawSummary, VideoTypeId } from './summaryContract.j
 export interface ChatPrompt {
   system: string;
   user: string;
+  /** Потолок длины ответа для этого запроса (меньше — меньше резерв в лимите токенов провайдера) */
+  maxTokens?: number;
 }
 
 const LANGUAGE_NAMES: Record<string, string> = {

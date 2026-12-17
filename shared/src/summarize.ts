@@ -17,7 +17,11 @@ import {
 } from './summaryContract.js';
 import { formatTimecode, parseTimecode } from './timecode.js';
 
-export type ChatCompletionFn = (prompt: ChatPrompt) => Promise<string>;
+/**
+ * lane — номер параллельного потока. Провайдер может отправлять разные потоки в разные
+ * модели: у бесплатного Groq лимит токенов в минуту считается для каждой модели отдельно.
+ */
+export type ChatCompletionFn = (prompt: ChatPrompt, lane?: number) => Promise<string>;
 
 export interface SummarizeOptions {
   segments: PromptSegment[];
@@ -35,6 +39,8 @@ export interface SummarizeOptions {
   onProgress?: (done: number, total: number, etaSeconds?: number) => void;
   /** Часы для тестов */
   now?: () => number;
+  /** Сколько частей писать одновременно (по одному потоку на lane). По умолчанию 1. */
+  parallel?: number;
 }
 
 export interface SummarizeResult extends RawSummary {
@@ -68,20 +74,29 @@ export function countMergeSteps(parts: number): number {
   return steps + 1;
 }
 
-/** Счётчик шагов с оценкой оставшегося времени. */
+/** Счётчик шагов с оценкой оставшегося времени по установившейся скорости. */
 function progressTracker(total: number, options: SummarizeOptions): { report: () => void; step: () => void } {
   const now = options.now ?? Date.now;
   const started = now();
-  let done = 0;
+  const finished: number[] = [];
   const report = (): void => {
-    const elapsed = (now() - started) / 1000;
-    const eta = done > 0 ? Math.round((elapsed / done) * (total - done)) : undefined;
-    options.onProgress?.(Math.min(done, total), total, done >= total ? 0 : eta);
+    const t = now();
+    const done = finished.length;
+    let eta: number | undefined;
+    if (done >= total) eta = 0;
+    else if (done > 0 && t - started >= ETA_WARMUP_MS) {
+      const windowStart = Math.max(started, t - ETA_WINDOW_MS);
+      const recent = finished.filter((f) => f > windowStart).length;
+      // Нет готовых шагов в окне — темп не меньше среднего за всё время
+      const perStep = recent > 0 ? (t - windowStart) / recent : (t - started) / done;
+      eta = Math.round(((total - done) * perStep) / 1000);
+    }
+    options.onProgress?.(Math.min(done, total), total, eta);
   };
   return {
     report,
     step: () => {
-      done += 1;
+      finished.push(now());
       report();
     },
   };
@@ -135,6 +150,7 @@ async function summarizeAs(complete: ChatCompletionFn, options: SummarizeOptions
       ...(options.screenshotTimestamps ? { screenshotTimestamps: options.screenshotTimestamps } : {}),
       part: { index, total: count },
     });
+  const partPrompt = (transcript: string, index: number, count: number): ChatPrompt => ({ ...prompt(transcript, index, count), maxTokens: PART_MAX_TOKENS });
 
   if (parts.length === 1) {
     try {
@@ -148,13 +164,28 @@ async function summarizeAs(complete: ChatCompletionFn, options: SummarizeOptions
     }
   }
 
-  // Последовательно: бесплатные лимиты Groq считают токены в минуту
-  const partials: RawSummary[] = [];
-  for (const [index, part] of parts.entries()) {
-    const results = await summarizePart(complete, part, (t) => prompt(t, index, parts.length));
-    partials.push(...results.map((r) => withPartTopic(r, partStart(part), partials.length + 1)));
-    progress.step();
-  }
+  // Части пишутся в несколько потоков (lane); каждый поток берёт следующую свободную часть
+  const results: RawSummary[][] = new Array(parts.length);
+  let next = 0;
+  let failed = false;
+  const worker = async (lane: number): Promise<void> => {
+    while (!failed && next < parts.length) {
+      const index = next++;
+      const part = parts[index] ?? '';
+      const laneComplete: ChatCompletionFn = (p) => complete(p, lane);
+      try {
+        const summaries = await summarizePart(laneComplete, part, (t) => partPrompt(t, index, parts.length));
+        results[index] = summaries.map((r) => withPartTopic(r, partStart(part), index + 1));
+      } catch (error) {
+        failed = true; // остальные потоки не берут новые части
+        throw error;
+      }
+      progress.step();
+    }
+  };
+  const lanes = Math.max(1, Math.min(options.parallel ?? 1, parts.length));
+  await Promise.all(Array.from({ length: lanes }, (_, lane) => worker(lane)));
+  const partials = results.flat();
 
   let merged: RawSummary;
   try {
@@ -178,6 +209,14 @@ async function summarizeAs(complete: ChatCompletionFn, options: SummarizeOptions
     topics,
   );
 }
+
+/** Ответ по одной части короткий; большой резерв max_tokens зря съедает лимит токенов в минуту. */
+export const PART_MAX_TOKENS = 2000;
+/** Оценку времени показываем, когда прошла минута — окно лимита токенов. Раньше первые запросы
+ * проходят без ожидания и оценка получается слишком оптимистичной. */
+const ETA_WARMUP_MS = 60_000;
+/** Скорость считаем по последним полутора минутам — так она отражает установившийся темп. */
+const ETA_WINDOW_MS = 90_000;
 
 /** Объединяет части группами по MERGE_GROUP_SIZE, пока не останется одна группа. */
 async function mergeAll(
@@ -252,7 +291,7 @@ async function parseWithRetry(complete: ChatCompletionFn, prompt: ChatPrompt): P
   } catch {
     // Модель иногда ломает JSON — одна повторная попытка с напоминанием
     const retry = await complete({
-      system: prompt.system,
+      ...prompt,
       user: `${prompt.user}\n\nВАЖНО: ответ должен быть ТОЛЬКО валидным JSON указанной структуры.`,
     });
     return parseSummary(retry);

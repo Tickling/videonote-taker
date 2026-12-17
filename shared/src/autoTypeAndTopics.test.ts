@@ -184,30 +184,78 @@ describe('прогресс и оставшееся время', () => {
     expect(countMergeSteps(1)).toBe(0);
   });
 
-  it('оценивает оставшееся время по скорости готовых шагов', async () => {
+  it('не обещает лишнего: первые быстрые запросы не портят оценку времени', async () => {
     let clock = 0;
-    const updates: Array<[number, number, number | undefined]> = [];
+    let calls = 0;
+    const updates: Array<{ t: number; done: number; total: number; eta: number | undefined }> = [];
     await summarizeTranscript(
       async (p) => {
-        clock += 30_000; // каждый запрос — 30 секунд
+        calls += 1;
+        // Первые 3 запроса проходят сразу (лимит ещё не исчерпан), дальше — по 30 с
+        clock += calls <= 3 ? 1_000 : 30_000;
         return isMerge(p) ? '{"shortResume":"свод"}' : '{"topic":"Т","shortResume":"ч"}';
       },
       {
-        segments: Array.from({ length: 3 }, (_, i) => ({ start: i * 60, text: 'слово '.repeat(40) })),
+        segments: Array.from({ length: 10 }, (_, i) => ({ start: i * 60, text: 'слово '.repeat(40) })),
         videoType: 'educational',
         language: 'ru',
         maxCharsPerRequest: 300,
         now: () => clock,
-        onProgress: (done, total, eta) => updates.push([done, total, eta]),
+        onProgress: (done, total, eta) => updates.push({ t: clock, done, total, eta }),
       },
     );
-    // 3 части + 1 объединение = 4 шага по 30 с
-    expect(updates).toEqual([
-      [0, 4, undefined],
-      [1, 4, 90],
-      [2, 4, 60],
-      [3, 4, 30],
-      [4, 4, 0],
-    ]);
+    // 10 частей + 2 промежуточных объединения + итоговое
+    expect(updates[0]).toEqual({ t: 0, done: 0, total: 13, eta: undefined });
+    // Первую минуту оценки нет — иначе было бы «осталось 10 секунд» после трёх быстрых запросов
+    expect(updates.filter((u) => u.t < 60_000).every((u) => u.eta === undefined)).toBe(true);
+    // Дальше — по установившемуся темпу 30 с на шаг
+    expect(updates.find((u) => u.done === 6)?.eta).toBe(7 * 30);
+    expect(updates.at(-1)).toMatchObject({ done: 13, eta: 0 });
+  });
+
+  it('пишет части в несколько потоков и сохраняет их порядок', async () => {
+    const lanes = new Set<number | undefined>();
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const result = await summarizeTranscript(
+      async (p, lane) => {
+        if (isMerge(p)) return '{"shortResume":"свод"}';
+        lanes.add(lane);
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        const n = Number(/\[(\d+):00\]/.exec(p.user)?.[1] ?? 0);
+        // Разная задержка — части завершаются не по порядку
+        await new Promise((r) => setTimeout(r, (7 - n) * 3));
+        inFlight -= 1;
+        expect(p.maxTokens).toBe(2000);
+        return JSON.stringify({ topic: `Тема ${n}`, shortResume: `часть ${n}` });
+      },
+      {
+        segments: Array.from({ length: 6 }, (_, i) => ({ start: i * 60, text: 'слово '.repeat(40) })),
+        videoType: 'educational',
+        language: 'ru',
+        maxCharsPerRequest: 300,
+        parallel: 3,
+      },
+    );
+    expect([...lanes].sort()).toEqual([0, 1, 2]);
+    expect(maxInFlight).toBe(3);
+    expect(result.topics.map((t) => t.title)).toEqual(['Тема 0', 'Тема 1', 'Тема 2', 'Тема 3', 'Тема 4', 'Тема 5']);
+  });
+
+  it('ошибка в одном потоке останавливает остальные', async () => {
+    let started = 0;
+    await expect(
+      summarizeTranscript(
+        async () => {
+          started += 1;
+          if (started === 2) throw Object.assign(new Error('Ключ не подошёл'), { status: 401 });
+          await new Promise((r) => setTimeout(r, 5));
+          return '{"shortResume":"ч"}';
+        },
+        { segments: Array.from({ length: 20 }, (_, i) => ({ start: i * 60, text: 'слово '.repeat(40) })), videoType: 'educational', language: 'ru', maxCharsPerRequest: 300, parallel: 2 },
+      ),
+    ).rejects.toThrow('Ключ не подошёл');
+    expect(started).toBeLessThan(5);
   });
 });

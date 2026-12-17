@@ -24,6 +24,11 @@ export interface ProviderConfig {
   /** Символов транскрипта на запрос (бесплатный Groq ограничен ~12k токенов/мин) */
   maxCharsPerRequest: number;
   maxOutputTokens: number;
+  /**
+   * Сколько частей писать одновременно, каждую — в своей модели. У бесплатного Groq лимит
+   * токенов в минуту у каждой модели свой, поэтому несколько моделей дают кратный прирост.
+   */
+  maxParallel?: number;
 }
 
 /** Общая реализация для любого OpenAI-совместимого API (Groq, OpenAI). */
@@ -37,7 +42,7 @@ export abstract class OpenAICompatibleSummaryProvider implements ISummaryService
   protected abstract pickKey(settings: UserSettings): string | null;
 
   private readonly unavailable = new Set<string>();
-  private lastModel: string | null = null;
+  private readonly loggedModels = new Set<string>();
   private discovered: { key: string; models: string[]; at: number } | null = null;
 
   /** Список моделей у провайдера (кэш на час) → кандидаты в порядке предпочтения. */
@@ -74,16 +79,27 @@ export abstract class OpenAICompatibleSummaryProvider implements ISummaryService
     });
 
     const candidates = await this.candidateModels(client, apiKey);
-    const complete = async (prompt: ChatPrompt): Promise<string> => {
+    // Модели для параллельных потоков — только из списка предпочтений (качество конспекта)
+    const lanePool = (): string[] => {
+      const usable = candidates.filter((m) => !this.unavailable.has(m));
+      const preferred = usable.filter((m) => this.config.models.includes(m));
+      return preferred.length > 0 ? preferred : usable;
+    };
+    const parallel = Math.max(1, Math.min(this.config.maxParallel ?? 1, lanePool().length));
+    const complete = async (prompt: ChatPrompt, lane = 0): Promise<string> => {
       let lastError: unknown = null;
-      for (const model of candidates) {
+      // Поток начинает со «своей» модели; если она недоступна — идёт по общему списку
+      const pool = lanePool();
+      const own = pool[lane % Math.max(1, pool.length)];
+      const order = own ? [own, ...candidates.filter((m) => m !== own)] : candidates;
+      for (const model of order) {
         if (this.unavailable.has(model)) continue;
         for (const jsonMode of [true, false]) {
           try {
             const response = await client.chat.completions.create({
               model,
               temperature: 0.3,
-              max_tokens: this.config.maxOutputTokens,
+              max_tokens: Math.min(this.config.maxOutputTokens, prompt.maxTokens ?? this.config.maxOutputTokens),
               ...(jsonMode ? { response_format: { type: 'json_object' as const } } : {}),
               ...reasoningParams(model),
               messages: [
@@ -91,8 +107,8 @@ export abstract class OpenAICompatibleSummaryProvider implements ISummaryService
                 { role: 'user', content: prompt.user },
               ],
             });
-            if (this.lastModel !== model) this.logger.info('llm model', { provider: this.config.provider, model });
-            this.lastModel = model;
+            if (!this.loggedModels.has(model)) this.logger.info('llm model', { provider: this.config.provider, model, lane });
+            this.loggedModels.add(model);
             return response.choices[0]?.message.content ?? '';
           } catch (error) {
             lastError = error;
@@ -117,6 +133,7 @@ export abstract class OpenAICompatibleSummaryProvider implements ISummaryService
         videoType,
         language: options.language,
         maxCharsPerRequest: this.config.maxCharsPerRequest,
+        parallel,
         screenshotTimestamps: screenshots.map((s) => s.timestamp.seconds),
         ...(options.title ? { title: options.title } : {}),
         onProgress: (done, total, etaSeconds) =>

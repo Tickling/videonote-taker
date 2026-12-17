@@ -54,7 +54,7 @@ export class LlmSummarizer implements ISummarizer {
             const response = await this.client.chat.completions.create({
               model,
               temperature: 0.3,
-              max_tokens: this.config.maxOutputTokens,
+              max_tokens: Math.min(this.config.maxOutputTokens, prompt.maxTokens ?? this.config.maxOutputTokens),
               ...(jsonMode ? { response_format: { type: 'json_object' as const } } : {}),
               ...reasoningParams(model),
               messages: [
