@@ -235,13 +235,22 @@ export function SuccessNote({ children }: { children: ReactNode }) {
   );
 }
 
+/** Зелёная пометка «Бесплатно» у провайдеров и моделей. */
+export function FreeBadge() {
+  return <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">Бесплатно</span>;
+}
+
+export function PaidBadge() {
+  return <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-semibold text-orange-800">Платно</span>;
+}
+
 /** Подсказка при первом запуске: бесплатный ключ Groq. */
 export function GroqOnboarding() {
   return (
     <div className="rounded-xl border border-orange-200 bg-gradient-to-br from-orange-50 to-rose-50 p-3 text-sm text-slate-700">
       <p className="font-semibold text-slate-900">👋 Один шаг до конспектов</p>
       <p className="mt-1">
-        Транскрипты работают сразу. Для конспектов добавьте <b>бесплатный</b> ключ Groq — это 2 минуты, карта не нужна.
+        Транскрипты работают сразу. Для конспектов добавьте <b>бесплатный</b> ключ Groq — это 2 минуты, карта не нужна. Подойдут и другие бесплатные нейросети: Gemini, OpenRouter, Cerebras, Mistral.
       </p>
       <div className="mt-2 flex gap-1.5">
         <Button size="sm" onClick={() => openGuide('groq')}>

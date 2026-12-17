@@ -2,6 +2,8 @@ import OpenAI from 'openai';
 import { summarizeTranscript } from '@shared/summarize';
 import type { ChatPrompt } from '@shared/prompts';
 import { isJsonModeUnsupported, isModelUnavailable, rankModels, reasoningParams } from '@shared/modelSelection';
+import { ModelRouter, parseRateLimit, RateLimitExhaustedError, SkipModelError, type RateLimitInfo } from '@shared/modelRouter';
+import { LlmResponseCache } from '../../adapters/LlmResponseCache';
 import type { Screenshot } from '@domain/entities/Screenshot';
 import type { Summary } from '@domain/entities/Summary';
 import type { Transcript } from '@domain/entities/Transcript';
@@ -9,56 +11,50 @@ import { InvalidApiKeyError, MissingApiKeyError, SummarizationError } from '@dom
 import type { ILogger } from '@domain/ports/ILogger';
 import type { ISummaryService, SummaryOptions } from '@domain/ports/ISummaryService';
 import type { ISettingsRepository } from '@domain/ports/ISettingsRepository';
-import type { SummaryProvider } from '@domain/valueObjects/Providers';
+import type { LlmProviderInfo } from '@domain/valueObjects/LlmCatalog';
 import { Timestamp } from '@domain/valueObjects/Timestamp';
-import type { UserSettings } from '@domain/valueObjects/UserSettings';
+import { selectedModel, summaryApiKey } from '@domain/valueObjects/UserSettings';
 import type { VideoType } from '@domain/valueObjects/VideoType';
 
-export interface ProviderConfig {
-  provider: SummaryProvider;
-  keyName: 'groq' | 'openai';
-  baseURL?: string;
-  /** Модели в порядке предпочтения; доступные уточняются у API */
-  models: readonly string[];
-  discoverModels: boolean;
-  /** Символов транскрипта на запрос (бесплатный Groq ограничен ~12k токенов/мин) */
-  maxCharsPerRequest: number;
-  maxOutputTokens: number;
-  /**
-   * Сколько частей писать одновременно, каждую — в своей модели. У бесплатного Groq лимит
-   * токенов в минуту у каждой модели свой, поэтому несколько моделей дают кратный прирост.
-   */
-  maxParallel?: number;
-}
-
-/** Общая реализация для любого OpenAI-совместимого API (Groq, OpenAI). */
-export abstract class OpenAICompatibleSummaryProvider implements ISummaryService {
-  protected constructor(
-    private readonly config: ProviderConfig,
+/**
+ * Общая реализация для любого OpenAI-совместимого API: Groq, Gemini, OpenRouter, Cerebras,
+ * Mistral, OpenAI. Настройки провайдера (адрес, модели, лимиты) — в каталоге LlmCatalog.
+ */
+export class OpenAICompatibleSummaryProvider implements ISummaryService {
+  constructor(
+    private readonly config: LlmProviderInfo,
     private readonly settings: ISettingsRepository,
     private readonly logger: ILogger,
   ) {}
 
-  protected abstract pickKey(settings: UserSettings): string | null;
+  private get preference(): string[] {
+    return this.config.models.map((m) => m.id);
+  }
 
   private readonly unavailable = new Set<string>();
+  /** Помнит, какие модели упёрлись в лимит и до какого времени — между «Повторить» тоже */
+  private readonly router = new ModelRouter();
+  private cache: LlmResponseCache | null = null;
   private readonly loggedModels = new Set<string>();
   private discovered: { key: string; models: string[]; at: number } | null = null;
 
   /** Список моделей у провайдера (кэш на час) → кандидаты в порядке предпочтения. */
   private async candidateModels(client: OpenAI, apiKey: string): Promise<string[]> {
-    if (!this.config.discoverModels) return [...this.config.models];
+    if (!this.config.discoverModels) return this.preference;
     if (!this.discovered || this.discovered.key !== apiKey || Date.now() - this.discovered.at > 3_600_000) {
       try {
         const page = await client.models.list();
-        this.discovered = { key: apiKey, models: page.data.map((m) => m.id), at: Date.now() };
+        const strip = this.config.stripModelPrefix;
+        const ids = page.data.map((m) => (strip && m.id.startsWith(strip) ? m.id.slice(strip.length) : m.id));
+        const filter = this.config.modelFilter;
+        this.discovered = { key: apiKey, models: filter ? ids.filter((id) => filter.test(id)) : ids, at: Date.now() };
         this.unavailable.clear();
       } catch (error) {
         this.logger.warn('models list failed, using defaults', { error: String(error) });
-        return [...this.config.models];
+        return this.preference;
       }
     }
-    return rankModels(this.config.models, this.discovered.models);
+    return rankModels(this.preference, this.discovered.models);
   }
 
   async generate(
@@ -67,64 +63,92 @@ export abstract class OpenAICompatibleSummaryProvider implements ISummaryService
     screenshots: Screenshot[] = [],
     options: SummaryOptions = { language: 'ru' },
   ): Promise<Summary> {
-    const apiKey = this.pickKey(await this.settings.get());
-    if (!apiKey) throw new MissingApiKeyError(this.config.keyName);
+    const settings = await this.settings.get();
+    const apiKey = summaryApiKey(settings, this.config.id);
+    if (!apiKey) throw new MissingApiKeyError(this.config.id);
+    // Модель, выбранная в настройках; null — «Авто»
+    const chosen = selectedModel(settings, this.config.id);
 
     const client = new OpenAI({
       apiKey,
-      ...(this.config.baseURL ? { baseURL: this.config.baseURL } : {}),
+      baseURL: this.config.baseURL,
       dangerouslyAllowBrowser: true,
-      maxRetries: 6, // SDK соблюдает retry-after при 429
+      // 429 разбираем сами (переключение на другую модель); SDK повторяет только сбои сети
+      maxRetries: 2,
       timeout: 180_000,
     });
+    // Общий для всех провайдеров: при переключении на другой провайдер готовые части тоже не теряются
+    this.cache ??= new LlmResponseCache('llm');
+    const cache = this.cache;
+    void cache.prune().catch(() => undefined);
 
-    const candidates = await this.candidateModels(client, apiKey);
-    // Модели для параллельных потоков — только из списка предпочтений (качество конспекта)
+    const discovered = await this.candidateModels(client, apiKey);
+    // Выбранная модель — первой; остальные остаются запасными на случай лимита
+    const candidates = chosen ? [chosen, ...discovered.filter((m) => m !== chosen)] : discovered;
+    // Модели для параллельных потоков: выбранная или лучшие из каталога (качество конспекта)
     const lanePool = (): string[] => {
       const usable = candidates.filter((m) => !this.unavailable.has(m));
-      const preferred = usable.filter((m) => this.config.models.includes(m));
+      if (chosen && usable.includes(chosen)) return [chosen];
+      const preferred = usable.filter((m) => this.preference.includes(m));
       return preferred.length > 0 ? preferred : usable;
     };
-    const parallel = Math.max(1, Math.min(this.config.maxParallel ?? 1, lanePool().length));
-    const complete = async (prompt: ChatPrompt, lane = 0): Promise<string> => {
-      let lastError: unknown = null;
-      // Поток начинает со «своей» модели; если она недоступна — идёт по общему списку
-      const pool = lanePool();
-      const own = pool[lane % Math.max(1, pool.length)];
-      const order = own ? [own, ...candidates.filter((m) => m !== own)] : candidates;
-      for (const model of order) {
-        if (this.unavailable.has(model)) continue;
-        for (const jsonMode of [true, false]) {
-          try {
-            const response = await client.chat.completions.create({
-              model,
-              temperature: 0.3,
-              max_tokens: Math.min(this.config.maxOutputTokens, prompt.maxTokens ?? this.config.maxOutputTokens),
-              ...(jsonMode ? { response_format: { type: 'json_object' as const } } : {}),
-              ...reasoningParams(model),
-              messages: [
-                { role: 'system', content: prompt.system },
-                { role: 'user', content: prompt.user },
-              ],
-            });
-            if (!this.loggedModels.has(model)) this.logger.info('llm model', { provider: this.config.provider, model, lane });
-            this.loggedModels.add(model);
-            return response.choices[0]?.message.content ?? '';
-          } catch (error) {
-            lastError = error;
-            const status = error instanceof OpenAI.APIError ? error.status : undefined;
-            const message = error instanceof Error ? error.message : String(error);
-            if (jsonMode && isJsonModeUnsupported(status, message)) continue;
-            if (isModelUnavailable(status, message)) {
-              this.logger.warn('model unavailable, trying next', { model, status });
-              this.unavailable.add(model);
-              break;
-            }
-            throw error;
+    // С выбранной моделью — не больше 2 потоков: у одной модели один лимит в минуту
+    const parallel = Math.max(1, Math.min(this.config.maxParallel, chosen ? 2 : lanePool().length));
+    const used = new Map<string, number>();
+    const maxTokens = (prompt: ChatPrompt): number => Math.min(this.config.maxOutputTokens, prompt.maxTokens ?? this.config.maxOutputTokens);
+
+    /** Один запрос к конкретной модели (с повтором без JSON-режима, если он не поддерживается). */
+    const ask = async (model: string, prompt: ChatPrompt, lane: number): Promise<string> => {
+      for (const jsonMode of [true, false]) {
+        try {
+          const response = await client.chat.completions.create({
+            model,
+            temperature: 0.3,
+            max_tokens: maxTokens(prompt),
+            ...(jsonMode ? { response_format: { type: 'json_object' as const } } : {}),
+            ...reasoningParams(model),
+            messages: [
+              { role: 'system', content: prompt.system },
+              { role: 'user', content: prompt.user },
+            ],
+          });
+          if (!this.loggedModels.has(model)) this.logger.info('llm model', { provider: this.config.id, model, lane });
+          this.loggedModels.add(model);
+          used.set(model, (used.get(model) ?? 0) + 1);
+          return response.choices[0]?.message.content ?? '';
+        } catch (error) {
+          const status = error instanceof OpenAI.APIError ? error.status : undefined;
+          const message = error instanceof Error ? error.message : String(error);
+          if (jsonMode && isJsonModeUnsupported(status, message)) continue;
+          if (isModelUnavailable(status, message)) {
+            this.logger.warn('model unavailable, trying next', { model, status });
+            this.unavailable.add(model);
+            throw new SkipModelError(model);
           }
+          throw error;
         }
       }
-      throw lastError ?? new Error('Нет доступных моделей');
+      throw new SkipModelError(model);
+    };
+
+    const rateLimit = (error: unknown): RateLimitInfo | null => {
+      if (!(error instanceof OpenAI.RateLimitError)) return null;
+      const info = parseRateLimit(error.message, error.headers?.get?.('retry-after') ?? null);
+      this.logger.warn('rate limited, switching model', { waitMs: info.waitMs, daily: info.daily });
+      return info;
+    };
+
+    const complete = async (prompt: ChatPrompt, lane = 0): Promise<string> => {
+      const key = await cache.key([prompt.system, prompt.user, String(maxTokens(prompt))]);
+      const cached = await cache.get(key);
+      if (cached !== null) return cached;
+      // Поток начинает со «своей» модели, при лимите или недоступности идёт по общему списку
+      const pool = lanePool();
+      const own = pool[lane % Math.max(1, pool.length)];
+      const order = (own ? [own, ...candidates.filter((m) => m !== own)] : candidates).filter((m) => !this.unavailable.has(m));
+      const answer = await this.router.run(order, (model) => ask(model, prompt, lane), rateLimit);
+      await cache.set(key, answer);
+      return answer;
     };
 
     try {
@@ -156,16 +180,38 @@ export abstract class OpenAICompatibleSummaryProvider implements ISummaryService
         example: raw.example,
         videoType: raw.videoType as VideoType,
         autoDetected: raw.autoDetected,
-        provider: this.config.provider,
+        provider: this.config.id,
+        ...(mostUsed(used) ? { model: mostUsed(used)! } : {}),
       };
     } catch (error) {
-      this.logger.error('llm request failed', { provider: this.config.provider, error: String(error) });
-      if (error instanceof OpenAI.AuthenticationError) throw new InvalidApiKeyError(this.config.keyName);
+      this.logger.error('llm request failed', { provider: this.config.id, error: String(error) });
+      const name = this.config.name;
+      if (error instanceof OpenAI.AuthenticationError || error instanceof OpenAI.PermissionDeniedError) {
+        if (/location|region|country/i.test(error.message)) {
+          throw new SummarizationError(`${name} недоступен в вашей стране. Включите VPN или выберите другой бесплатный провайдер в настройках ⚙️.`);
+        }
+        throw new InvalidApiKeyError(this.config.id);
+      }
+      if (error instanceof OpenAI.BadRequestError && /api[ _-]?key not valid|invalid api[ _-]?key/i.test(error.message)) {
+        throw new InvalidApiKeyError(this.config.id);
+      }
+      if (error instanceof OpenAI.BadRequestError && /location|region|country/i.test(error.message)) {
+        throw new SummarizationError(`${name} недоступен в вашей стране. Включите VPN или выберите другой бесплатный провайдер в настройках ⚙️.`);
+      }
+      if (error instanceof RateLimitExhaustedError) {
+        const minutes = Math.max(1, Math.ceil(error.waitMs / 60_000));
+        const when = minutes >= 90 ? `через ~${Math.round(minutes / 60)} ч` : `через ~${minutes} мин`;
+        throw new SummarizationError(
+          `${error.daily ? 'Дневной' : 'Бесплатный'} лимит ${name} исчерпан у всех моделей. ` +
+            `Готовые части сохранены — нажмите «Повторить» ${when} или выберите другой бесплатный провайдер в настройках ⚙️: конспект продолжится с места остановки.`,
+          'RATE_LIMITED',
+        );
+      }
       if (error instanceof OpenAI.RateLimitError) {
         throw new SummarizationError(
-          this.config.keyName === 'groq'
-            ? 'Достигнут бесплатный лимит Groq. Подождите минуту и нажмите «Повторить».'
-            : 'OpenAI: превышен лимит или закончился баланс.',
+          this.config.free
+            ? `Достигнут бесплатный лимит ${name}. Подождите минуту и нажмите «Повторить» — готовые части сохранены.`
+            : `${name}: превышен лимит или закончился баланс.`,
           'RATE_LIMITED',
         );
       }
@@ -178,4 +224,10 @@ export abstract class OpenAICompatibleSummaryProvider implements ISummaryService
       throw new SummarizationError(`Не удалось создать конспект: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
+}
+
+function mostUsed(used: Map<string, number>): string | null {
+  let best: string | null = null;
+  for (const [model, n] of used) if (best === null || n > (used.get(best) ?? 0)) best = model;
+  return best;
 }

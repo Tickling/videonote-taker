@@ -44,7 +44,7 @@ export class GenerateSummaryUseCase {
         // При «Авто» сервис вернул определённый тип — он и сохраняется в заметке
         videoType: summary.videoType,
         language,
-        summary: { ...summary, provider, createdAt: new Date() },
+        summary: { ...summary, provider: summary.provider || provider, createdAt: new Date() },
         updatedAt: new Date(),
       };
       await this.notes.save(updated);

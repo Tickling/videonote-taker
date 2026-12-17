@@ -2,6 +2,7 @@ import { Camera } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { VideoType } from '@domain/valueObjects/VideoType';
 import { VideoUrl } from '@domain/valueObjects/VideoUrl';
+import { hasAnySummaryKey } from '@domain/valueObjects/UserSettings';
 import { sendToBackground } from '@infrastructure/messaging/messages';
 import { startCreateNote, startSummary } from '../shared/actions';
 import { Button, GroqOnboarding, Header } from '../shared/components';
@@ -79,7 +80,7 @@ export function Sidebar() {
         }
       />
       <div className="space-y-3 border-b border-slate-100 p-4">
-        {!settings.groqApiKey && !settings.openaiApiKey && <GroqOnboarding />}
+        {!hasAnySummaryKey(settings) && <GroqOnboarding />}
         {!videoUrl ? (
           <p className="text-sm text-slate-500">Откройте страницу с видео.</p>
         ) : (

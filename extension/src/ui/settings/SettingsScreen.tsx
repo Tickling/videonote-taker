@@ -3,10 +3,12 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { SettingsFieldError } from '@application/useCases/SaveSettingsUseCase';
 import type { BackendHealth } from '@domain/ports/IBackendClient';
 import { SummaryProvider, TranscriptionProvider } from '@domain/valueObjects/Providers';
-import type { UserSettings } from '@domain/valueObjects/UserSettings';
+import { LLM_CATALOG, providerInfo, providerLabel } from '@domain/valueObjects/LlmCatalog';
+import { selectedModel, summaryApiKey, type UserSettings } from '@domain/valueObjects/UserSettings';
 import { buildConfig } from '@infrastructure/config';
 import { openGuide } from '../shared/actions';
-import { Button, cx, LanguageSelect, Logo, VideoTypeSelector } from '../shared/components';
+import { Button, cx, FreeBadge, LanguageSelect, Logo, VideoTypeSelector } from '../shared/components';
+import { KeyHowTo, ModelPicker, ProviderOption } from './ModelSettings';
 import { useContainer, useSettings } from '../shared/hooks';
 
 function Section({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
@@ -122,8 +124,24 @@ export function SettingsScreen() {
     setHealth(probe ?? 'down');
   };
 
-  const groqSelected = draft.summaryProvider === SummaryProvider.GROQ;
-  const summaryKey = groqSelected ? draft.groqApiKey ?? '' : draft.openaiApiKey ?? '';
+  const summaryInfo = providerInfo(draft.summaryProvider);
+  const summaryKeyValue =
+    draft.summaryProvider === SummaryProvider.GROQ
+      ? draft.groqApiKey ?? ''
+      : draft.summaryProvider === SummaryProvider.OPENAI_GPT4O
+        ? draft.openaiApiKey ?? ''
+        : draft.extraApiKeys[draft.summaryProvider] ?? '';
+  const setSummaryKey = (value: string): void => {
+    if (draft.summaryProvider === SummaryProvider.GROQ) set('groqApiKey', value);
+    else if (draft.summaryProvider === SummaryProvider.OPENAI_GPT4O) set('openaiApiKey', value);
+    else set('extraApiKeys', { ...draft.extraApiKeys, [draft.summaryProvider]: value });
+  };
+  const summaryKeyError =
+    draft.summaryProvider === SummaryProvider.GROQ
+      ? fieldError('groqApiKey')
+      : draft.summaryProvider === SummaryProvider.OPENAI_GPT4O
+        ? fieldError('openaiApiKey')
+        : fieldError('extraApiKey');
 
   return (
     <div className="min-h-screen bg-slate-50 pb-28">
@@ -175,24 +193,34 @@ export function SettingsScreen() {
           </div>
         </Section>
 
-        <Section icon={<Brain size={18} className="text-orange-500" />} title="Саммаризация">
-          <Current free={groqSelected}>{groqSelected ? 'Groq (бесплатно)' : 'OpenAI GPT-4o (платно)'}</Current>
+        <Section icon={<Brain size={18} className="text-orange-500" />} title="Нейросеть для конспекта">
+          <Current free={summaryInfo.free}>{providerLabel(draft.summaryProvider, selectedModel(draft) ?? undefined)}</Current>
+          <p className="text-xs text-slate-500">
+            Все отмеченные <FreeBadge /> работают без оплаты, нужен только бесплатный ключ (инструкция появится под выбранным).
+            Можно добавить несколько ключей: если у одного провайдера кончится лимит, конспект продолжит следующий — с места остановки.
+          </p>
           <div className="space-y-2">
-            <Radio checked={groqSelected} onChange={() => set('summaryProvider', SummaryProvider.GROQ)} title="Groq (бесплатно)" hint="Модель выбирается автоматически (GPT-OSS 120B и др.) · бесплатный лимит" />
-            <Radio checked={!groqSelected} onChange={() => set('summaryProvider', SummaryProvider.OPENAI_GPT4O)} title="OpenAI GPT-4o (платно)" hint="Качественнее на сложных темах · ≈ 10 ₽ за час видео" />
+            {LLM_CATALOG.map((info) => (
+              <ProviderOption key={info.id} info={info} checked={draft.summaryProvider === info.id} hasKey={summaryApiKey(draft, info.id) !== null} onChange={() => set('summaryProvider', info.id)} />
+            ))}
           </div>
-          <KeyInput
-            label={groqSelected ? 'API-ключ Groq' : 'API-ключ OpenAI'}
-            value={summaryKey}
-            onChange={(v) => set(groqSelected ? 'groqApiKey' : 'openaiApiKey', v)}
-            placeholder={groqSelected ? 'gsk_...' : 'sk-...'}
-            {...(fieldError(groqSelected ? 'groqApiKey' : 'openaiApiKey') ? { error: fieldError(groqSelected ? 'groqApiKey' : 'openaiApiKey') } : {})}
+
+          <ModelPicker
+            info={summaryInfo}
+            value={draft.summaryModels[draft.summaryProvider] ?? ''}
+            onChange={(model) => set('summaryModels', { ...draft.summaryModels, [draft.summaryProvider]: model })}
           />
-          {!groqSelected && <p className="text-xs text-slate-500">Если ключ OpenAI не подойдёт, конспект будет создан через Groq (если его ключ указан).</p>}
-          <div className="flex flex-col gap-1">
-            <GuideLink onClick={() => openGuide('groq')}>Как получить ключ Groq?</GuideLink>
-            <GuideLink onClick={() => openGuide('openai')}>Как получить ключ OpenAI?</GuideLink>
-          </div>
+
+          <KeyInput
+            label={`API-ключ ${summaryInfo.name}${summaryInfo.free ? ' (бесплатный)' : ''}`}
+            value={summaryKeyValue}
+            onChange={setSummaryKey}
+            placeholder={summaryInfo.keyPlaceholder}
+            {...(summaryKeyError ? { error: summaryKeyError } : {})}
+          />
+          <KeyHowTo info={summaryInfo} />
+          {draft.summaryProvider === SummaryProvider.GROQ && <GuideLink onClick={() => openGuide('groq')}>Подробная инструкция для Groq</GuideLink>}
+          {draft.summaryProvider === SummaryProvider.OPENAI_GPT4O && <GuideLink onClick={() => openGuide('openai')}>Подробная инструкция для OpenAI</GuideLink>}
         </Section>
 
         <Section icon={<Globe size={18} className="text-orange-500" />} title="Общие">

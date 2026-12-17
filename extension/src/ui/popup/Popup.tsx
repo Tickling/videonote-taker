@@ -5,6 +5,7 @@ import { VIDEO_PLATFORMS, VideoPlatform } from '@domain/valueObjects/VideoPlatfo
 import { buildConfig } from '@infrastructure/config';
 import { VIDEO_TYPES, type VideoType } from '@domain/valueObjects/VideoType';
 import { VideoUrl } from '@domain/valueObjects/VideoUrl';
+import { hasAnySummaryKey } from '@domain/valueObjects/UserSettings';
 import { PLATFORM_LABELS, VIDEO_TYPE_LABELS } from '@infrastructure/exporters/labels';
 import { sendToBackground, type RealtimeState } from '@infrastructure/messaging/messages';
 import { startCreateNote, startSummary } from '../shared/actions';
@@ -67,7 +68,7 @@ function NewNoteScreen() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="space-y-3 p-4">
-        {!settings.groqApiKey && !settings.openaiApiKey && <GroqOnboarding />}
+        {!hasAnySummaryKey(settings) && <GroqOnboarding />}
         <div>
           <label className="relative block">
             <Link2 size={16} className="absolute left-3 top-2.5 text-slate-400" />

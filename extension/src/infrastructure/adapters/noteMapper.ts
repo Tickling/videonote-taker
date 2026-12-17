@@ -31,6 +31,7 @@ export interface VideoNoteDto {
     videoType: string;
     autoDetected?: boolean;
     provider: string;
+    model?: string;
     createdAt?: string;
     ideas?: string[];
     conclusions?: string[];
@@ -81,6 +82,7 @@ export function toDto(note: VideoNote): VideoNoteDto {
           videoType: note.summary.videoType,
           ...(note.summary.autoDetected ? { autoDetected: true } : {}),
           provider: note.summary.provider,
+          ...(note.summary.model ? { model: note.summary.model } : {}),
           ...(note.summary.createdAt ? { createdAt: note.summary.createdAt.toISOString() } : {}),
           ideas: note.summary.ideas ?? [],
           conclusions: note.summary.conclusions ?? [],
@@ -110,7 +112,8 @@ function toSummary(dto: NonNullable<VideoNoteDto['summary']>): Summary {
     quotes: dto.quotes.map((q) => ({ text: q.text, timestamp: Timestamp.of(q.t) })),
     videoType: isVideoType(dto.videoType) ? dto.videoType : VideoType.EDUCATIONAL,
     ...(dto.autoDetected ? { autoDetected: true } : {}),
-    provider: dto.provider === SummaryProvider.OPENAI_GPT4O ? SummaryProvider.OPENAI_GPT4O : SummaryProvider.GROQ,
+    provider: (Object.values(SummaryProvider) as string[]).includes(dto.provider) ? (dto.provider as SummaryProvider) : SummaryProvider.GROQ,
+    ...(dto.model ? { model: dto.model } : {}),
     ...(dto.createdAt ? { createdAt: new Date(dto.createdAt) } : {}),
     ideas: dto.ideas ?? [],
     conclusions: dto.conclusions ?? [],

@@ -14,8 +14,7 @@ import { ChromeStorageNoteRepository, ChromeStorageSettingsRepository } from './
 import { MarkdownExporter } from './exporters/MarkdownExporter';
 import { WordExporter } from './exporters/WordExporter';
 import { ConsoleLogger } from './logging/ConsoleLogger';
-import { GroqProvider } from './providers/llm/GroqProvider';
-import { OpenAIProvider } from './providers/llm/OpenAIProvider';
+import { createSummaryProviders } from './providers/llm/GroqProvider';
 import { BackendJobTranscriber } from './providers/transcription/BackendJobTranscriber';
 import { LocalWhisperAdapter } from './providers/transcription/LocalWhisperAdapter';
 import { SubtitlesExtractorAdapter } from './providers/transcription/SubtitlesExtractorAdapter';
@@ -41,11 +40,7 @@ export function createBackgroundContainer() {
     settings,
     logger.child('transcription'),
   );
-  const summaryFactory = new SummaryServiceFactory(
-    new GroqProvider(settings, logger.child('groq')),
-    new OpenAIProvider(settings, logger.child('openai')),
-    settings,
-  );
+  const summaryFactory = new SummaryServiceFactory(createSummaryProviders(settings, logger), settings, logger.child('summary-factory'));
 
   return {
     logger,

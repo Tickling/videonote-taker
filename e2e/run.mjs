@@ -260,6 +260,26 @@ await settings.getByRole('button', { name: 'Сохранить' }).click();
 await settings.getByText('Настройки сохранены ✅').waitFor({ timeout: 10000 });
 check('настройки: ключ Groq проверен и сохранён', llmCalls.some((c) => c.path.endsWith('/models') && c.auth === 'Bearer gsk_e2e_test_key'));
 await settings.screenshot({ path: join(out, '2-settings-saved.png'), fullPage: true });
+{
+  const free = await settings.getByText('Бесплатно', { exact: true }).count();
+  const names = await Promise.all(['Google Gemini', 'OpenRouter', 'Cerebras', 'Mistral'].map((n) => settings.locator(`[data-provider] >> text=${n}`).count()));
+  const options = await settings.getByTestId('model-select').locator('option').allTextContents();
+  check(
+    'настройки: бесплатные нейросети из коробки, модели с пометкой «бесплатно»',
+    free >= 5 && names.every((n) => n > 0) && options.some((o) => o.includes('GPT-OSS 120B') && o.includes('бесплатно')) && options[0].includes('Авто'),
+    `бесплатных: ${free}, моделей Groq: ${options.length - 2}`,
+  );
+  // Переключение на Gemini: появляется его инструкция и модели
+  await settings.locator('[data-provider="gemini"]').click();
+  await settings.getByText('Как получить бесплатный ключ Google Gemini').waitFor();
+  const geminiOptions = await settings.getByTestId('model-select').locator('option').allTextContents();
+  check('настройки: у Gemini свои модели и инструкция по ключу', geminiOptions.some((o) => o.includes('Gemini 2.5 Flash')) && (await settings.getByText('aistudio.google.com/apikey', { exact: false }).count()) > 0);
+  await settings.getByRole('button', { name: 'Сохранить' }).click();
+  await settings.getByText('нужен ключ — инструкция ниже').waitFor();
+  check('настройки: без ключа Gemini сохранить нельзя — подсказка', true);
+  await settings.screenshot({ path: join(out, '2b-settings-gemini.png'), fullPage: true });
+  await settings.getByRole('button', { name: 'Отмена' }).click();
+}
 
 // Неверный формат адреса сервера → ошибка
 if (!STORE) {
@@ -414,6 +434,16 @@ await popup.getByText('Основы Python за 10 минут').first().waitFor(
 await popup.waitForTimeout(500);
 await popup.screenshot({ path: join(out, '7-popup-note.png') });
 check('popup: показывает готовый конспект по ссылке', true);
+{
+  const sw = popup.getByTestId('model-quick-switch');
+  const labels = await sw.locator('option').allTextContents();
+  await sw.selectOption('groq|openai/gpt-oss-20b');
+  await settings.reload();
+  await settings.getByText('Текущий: ').first().waitFor();
+  const current = await settings.getByText('Текущий: ').nth(1).textContent();
+  check('popup: быстрое переключение модели сохраняется в настройках', labels.some((l) => l.includes('(бесплатно)')) && current.includes('GPT-OSS 20B'), current);
+  await sw.selectOption('groq|');
+}
 const { name: popupDocx } = await nextDownload(() => popup.getByRole('button', { name: 'Word' }).click());
 check('popup: экспорт Word с правильным именем файла', popupDocx === 'Основы Python за 10 минут.docx', popupDocx);
 
@@ -425,7 +455,7 @@ await popup.getByText('Ничего не найдено').waitFor();
 check('popup: история с поиском', true);
 
 // 4. Гайды открываются
-const [guide] = await Promise.all([context.waitForEvent('page'), settings.getByRole('button', { name: /Как получить ключ Groq/ }).click()]);
+const [guide] = await Promise.all([context.waitForEvent('page'), settings.getByRole('button', { name: /Подробная инструкция для Groq/ }).click()]);
 await guide.waitForLoadState();
 check('кнопка «Как получить ключ» открывает PDF', guide.url().endsWith('/guides/groq-guide.pdf'), guide.url());
 

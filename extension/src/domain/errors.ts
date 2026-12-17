@@ -51,27 +51,33 @@ export class SummarizationError extends DomainError {
   }
 }
 
+const KEY_NAMES: Record<string, string> = { groq: 'Groq', openai: 'OpenAI', gpt4o: 'OpenAI', gemini: 'Google Gemini', openrouter: 'OpenRouter', cerebras: 'Cerebras', mistral: 'Mistral' };
+
 export class MissingApiKeyError extends DomainError {
   constructor(
-    readonly provider: 'groq' | 'openai',
+    readonly provider: string,
     message?: string,
   ) {
     super(
       message ??
         (provider === 'groq'
           ? 'Для конспекта нужен бесплатный ключ Groq. Получите его за 2 минуты и вставьте в настройках ⚙️.'
-          : 'Нужен API-ключ OpenAI. Добавьте его в настройках ⚙️.'),
+          : provider === 'openai' || provider === 'gpt4o'
+            ? 'Нужен API-ключ OpenAI. Добавьте его в настройках ⚙️.'
+            : `Для конспекта через ${KEY_NAMES[provider] ?? provider} нужен его бесплатный ключ. Вставьте его в настройках ⚙️ (там же инструкция).`),
       'MISSING_API_KEY',
     );
   }
 }
 
 export class InvalidApiKeyError extends DomainError {
-  constructor(readonly provider: 'groq' | 'openai') {
+  constructor(readonly provider: string) {
     super(
       provider === 'groq'
         ? 'Ключ Groq не подошёл. Проверьте, что он скопирован полностью (начинается с gsk_).'
-        : 'Ключ OpenAI не подошёл. Проверьте ключ (начинается с sk-) и баланс аккаунта.',
+        : provider === 'openai' || provider === 'gpt4o'
+          ? 'Ключ OpenAI не подошёл. Проверьте ключ (начинается с sk-) и баланс аккаунта.'
+          : `Ключ ${KEY_NAMES[provider] ?? provider} не подошёл. Проверьте, что он скопирован полностью, в настройках ⚙️.`,
       'INVALID_API_KEY',
     );
   }

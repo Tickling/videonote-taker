@@ -13,7 +13,7 @@ import {
 import type { VideoNote } from '@domain/entities/VideoNote';
 import type { IDocumentExporter } from '@domain/ports/IDocumentExporter';
 import { Timestamp } from '@domain/valueObjects/Timestamp';
-import { PLATFORM_LABELS, SUMMARY_PROVIDER_LABELS, TRANSCRIPT_SOURCE_LABELS, videoTypeText } from './labels';
+import { PLATFORM_LABELS, summaryProviderText, TRANSCRIPT_SOURCE_LABELS, videoTypeText } from './labels';
 import { summarySections, type SummarySection } from './summaryView';
 
 const MAX_IMAGE_WIDTH = 600; // px в документе
@@ -162,7 +162,7 @@ export class WordExporter implements IDocumentExporter {
       ['Дата: ', new TextRun(note.updatedAt.toLocaleString('ru-RU'))],
       ['Транскрипт: ', new TextRun(TRANSCRIPT_SOURCE_LABELS[note.transcript.source])],
     ];
-    if (note.summary) meta.push(['Конспект: ', new TextRun(SUMMARY_PROVIDER_LABELS[note.summary.provider])]);
+    if (note.summary) meta.push(['Конспект: ', new TextRun(summaryProviderText(note.summary))]);
     for (const [label, value] of meta) {
       children.push(new Paragraph({ children: [new TextRun({ text: label, bold: true, color: '64748B' }), value] }));
     }

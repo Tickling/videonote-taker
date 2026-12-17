@@ -72,3 +72,18 @@ describe('ChromeStorageSettingsRepository', () => {
     expect(settings.summaryProvider).toBe(SummaryProvider.OPENAI_GPT4O);
   });
 });
+
+describe('sanitizeSettings: free providers', () => {
+  it('keeps keys and models only for known providers, trims empties', async () => {
+    const { sanitizeSettings } = await import('./ChromeStorageAdapter');
+    const s = sanitizeSettings({
+      summaryProvider: 'gemini',
+      extraApiKeys: { gemini: '  AIza1 ', cerebras: '   ', hacker: 'x' },
+      summaryModels: { gemini: 'gemini-2.5-flash-lite', groq: '' },
+    });
+    expect(s.summaryProvider).toBe('gemini');
+    expect(s.extraApiKeys).toEqual({ gemini: 'AIza1' });
+    expect(s.summaryModels).toEqual({ gemini: 'gemini-2.5-flash-lite' });
+    expect(sanitizeSettings({}).extraApiKeys).toEqual({});
+  });
+});

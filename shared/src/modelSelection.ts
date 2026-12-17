@@ -27,7 +27,7 @@ export function rankModels(preference: readonly string[], available: readonly st
 
 /** «Рассуждающим» моделям ограничиваем рассуждения — иначе они съедают лимит токенов. */
 export function reasoningParams(model: string): Record<string, string> {
-  return /gpt-oss/i.test(model) ? { reasoning_effort: 'low' } : {};
+  return /gpt-oss|gemini-2\.5/i.test(model) ? { reasoning_effort: 'low' } : {};
 }
 
 /** Ошибка API означает «этой модели нет / она отключена» — стоит попробовать следующую. */

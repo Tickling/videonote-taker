@@ -1,7 +1,7 @@
 import type { VideoNote } from '@domain/entities/VideoNote';
 import type { IMarkdownExporter } from '@domain/ports/IDocumentExporter';
 import { Timestamp } from '@domain/valueObjects/Timestamp';
-import { PLATFORM_LABELS, SUMMARY_PROVIDER_LABELS, TRANSCRIPT_SOURCE_LABELS, videoTypeText } from './labels';
+import { PLATFORM_LABELS, summaryProviderText, TRANSCRIPT_SOURCE_LABELS, videoTypeText } from './labels';
 import { summarySections, type SummarySection } from './summaryView';
 
 /** Заменяет [ММ:СС] в тексте на ссылки на момент видео. */
@@ -27,7 +27,7 @@ export class MarkdownExporter implements IMarkdownExporter {
       `- **Дата:** ${note.updatedAt.toLocaleString('ru-RU')}`,
       `- **Транскрипт:** ${TRANSCRIPT_SOURCE_LABELS[note.transcript.source]}`,
     ];
-    if (note.summary) out.push(`- **Конспект:** ${SUMMARY_PROVIDER_LABELS[note.summary.provider]}`);
+    if (note.summary) out.push(`- **Конспект:** ${summaryProviderText(note.summary)}`);
     out.push('');
 
     if (note.summary) {

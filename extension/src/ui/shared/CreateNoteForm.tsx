@@ -2,6 +2,7 @@ import { Mic, Sparkles, Square } from 'lucide-react';
 import type { VideoType } from '@domain/valueObjects/VideoType';
 import type { RealtimeState, TaskState } from '@infrastructure/messaging/messages';
 import { Button, ErrorBanner, LanguageSelect, ProgressBar, VideoTypeSelector } from './components';
+import { ModelQuickSwitch } from './ModelQuickSwitch';
 
 interface Props {
   videoType: VideoType;
@@ -31,6 +32,7 @@ export function CreateNoteForm(p: Props) {
           <Sparkles size={16} /> {p.hasNote ? 'Обновить конспект' : 'Создать конспект'}
         </Button>
       </div>
+      <ModelQuickSwitch />
       {p.realtime?.available && (
         <Button
           className="w-full"

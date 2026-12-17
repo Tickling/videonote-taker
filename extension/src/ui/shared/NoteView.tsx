@@ -5,7 +5,7 @@ import type { VideoNote } from '@domain/entities/VideoNote';
 import { Timestamp } from '@domain/valueObjects/Timestamp';
 import type { VideoType } from '@domain/valueObjects/VideoType';
 import { summarySections, type SummarySection } from '@infrastructure/exporters/summaryView';
-import { PLATFORM_LABELS, SUMMARY_PROVIDER_LABELS, TRANSCRIPT_SOURCE_LABELS, VIDEO_TYPE_HINTS, VIDEO_TYPE_LABELS, videoTypeText } from '@infrastructure/exporters/labels';
+import { PLATFORM_LABELS, summaryProviderText, TRANSCRIPT_SOURCE_LABELS, VIDEO_TYPE_HINTS, VIDEO_TYPE_LABELS, videoTypeText } from '@infrastructure/exporters/labels';
 import { downloadBlob } from './actions';
 import { Button, cx, Tabs } from './components';
 import { useContainer } from './hooks';
@@ -198,7 +198,7 @@ function SummaryPanel({ note, onSeek, onGenerateSummary, summaryBusy, header }: 
             <SectionView key={section.title} section={section} note={note} markdownLink={markdownLink} {...(onSeek ? { onSeek } : {})} />
           ))}
           <p className="text-[11px] text-slate-400">
-            Конспект: {SUMMARY_PROVIDER_LABELS[s.provider]} · {videoTypeText(note)}
+            Конспект: {summaryProviderText(s)} · {videoTypeText(note)}
           </p>
           {onGenerateSummary && (
             <div className="flex items-center gap-1.5 border-t border-slate-100 pt-3">

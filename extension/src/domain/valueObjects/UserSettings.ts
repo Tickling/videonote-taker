@@ -7,6 +7,10 @@ export interface UserSettings {
   summaryProvider: SummaryProvider;
   openaiApiKey: string | null;
   groqApiKey: string | null;
+  /** Ключи остальных провайдеров (Gemini, OpenRouter, Cerebras, Mistral) */
+  extraApiKeys: Partial<Record<SummaryProvider, string>>;
+  /** Выбранная модель у каждого провайдера; нет записи — «Авто» (лучшая доступная) */
+  summaryModels: Partial<Record<SummaryProvider, string>>;
   defaultLanguage: string;
   defaultVideoType: VideoType;
   backendUrl: string;
@@ -19,6 +23,8 @@ export const DEFAULT_SETTINGS: UserSettings = {
   summaryProvider: SummaryProvider.GROQ,
   openaiApiKey: null,
   groqApiKey: null,
+  extraApiKeys: {},
+  summaryModels: {},
   defaultLanguage: 'ru',
   defaultVideoType: VideoType.AUTO,
   backendUrl: DEFAULT_BACKEND_URL,
@@ -29,7 +35,19 @@ export function normalizeApiKey(value: string | null | undefined): string | null
   return trimmed.length > 0 ? trimmed : null;
 }
 
-/** Какой ключ нужен для выбранной саммаризации. */
-export function requiredSummaryKey(settings: UserSettings): 'groq' | 'openai' {
-  return settings.summaryProvider === SummaryProvider.OPENAI_GPT4O ? 'openai' : 'groq';
+/** Ключ провайдера конспекта (у Groq и OpenAI — свои поля, они нужны и для транскрибации). */
+export function summaryApiKey(settings: UserSettings, provider: SummaryProvider = settings.summaryProvider): string | null {
+  if (provider === SummaryProvider.GROQ) return settings.groqApiKey;
+  if (provider === SummaryProvider.OPENAI_GPT4O) return settings.openaiApiKey;
+  return normalizeApiKey(settings.extraApiKeys?.[provider]);
+}
+
+/** Есть ли хоть один ключ для конспекта (иначе показываем подсказку «получите ключ»). */
+export function hasAnySummaryKey(settings: UserSettings): boolean {
+  return Object.values(SummaryProvider).some((p) => summaryApiKey(settings, p) !== null);
+}
+
+/** Выбранная модель провайдера или null («Авто»). */
+export function selectedModel(settings: UserSettings, provider: SummaryProvider = settings.summaryProvider): string | null {
+  return settings.summaryModels?.[provider]?.trim() || null;
 }

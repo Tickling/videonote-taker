@@ -1,3 +1,4 @@
+import { providerLabel } from '@domain/valueObjects/LlmCatalog';
 import { SummaryProvider, type TranscriptSource } from '@domain/valueObjects/Providers';
 import { VideoPlatform } from '@domain/valueObjects/VideoPlatform';
 import { VideoType } from '@domain/valueObjects/VideoType';
@@ -31,10 +32,14 @@ export const PLATFORM_LABELS: Record<VideoPlatform, string> = {
   [VideoPlatform.VK_VIDEO]: 'VK Видео',
 };
 
-export const SUMMARY_PROVIDER_LABELS: Record<SummaryProvider, string> = {
-  [SummaryProvider.GROQ]: 'Groq (бесплатно)',
-  [SummaryProvider.OPENAI_GPT4O]: 'OpenAI GPT-4o',
-};
+export const SUMMARY_PROVIDER_LABELS = Object.fromEntries(
+  Object.values(SummaryProvider).map((p) => [p, p === SummaryProvider.OPENAI_GPT4O ? 'OpenAI GPT-4o' : providerLabel(p)]),
+) as Record<SummaryProvider, string>;
+
+/** «GPT-OSS 120B · Groq (бесплатно)» — какой моделью написан конспект. */
+export function summaryProviderText(summary: { provider: SummaryProvider; model?: string }): string {
+  return summary.model ? providerLabel(summary.provider, summary.model) : SUMMARY_PROVIDER_LABELS[summary.provider];
+}
 
 export const TRANSCRIPT_SOURCE_LABELS: Record<TranscriptSource, string> = {
   subtitles: 'Автосубтитры',

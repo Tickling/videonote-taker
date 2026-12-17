@@ -34,5 +34,7 @@ export interface Summary {
   /** Тип выбран автоматически (пользователь указал «Авто») */
   autoDetected?: boolean;
   provider: SummaryProvider; // какой LLM использовался
+  /** Модель, которая написала конспект (например, gemini-2.5-flash) */
+  model?: string;
   createdAt?: Date;
 }
