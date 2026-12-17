@@ -94,9 +94,9 @@ export const LLM_CATALOG: readonly LlmProviderInfo[] = [
     tagline: 'Самый быстрый для длинных видео: читает весь ролик за 1–2 запроса',
     limits: 'Около 10 запросов в минуту, от 250 запросов в день (Flash) до 1000 (Flash-Lite); точные цифры — в AI Studio. Лимит общий на проект Google, а не на ключ. В некоторых странах доступен только через VPN',
     baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/',
-    keyPlaceholder: 'AIza...',
+    keyPlaceholder: 'AIza… или AQ.…',
     keyUrl: 'https://aistudio.google.com/apikey',
-    steps: ['Откройте aistudio.google.com/apikey и войдите в аккаунт Google', 'Нажмите «Create API key», скопируйте ключ (AIza…)', 'Вставьте ключ сюда и нажмите «Сохранить». Карта не нужна'],
+    steps: ['Откройте aistudio.google.com/apikey и войдите в аккаунт Google', 'Нажмите «Create API key», скопируйте ключ (начинается с AIza или AQ.)', 'Вставьте ключ сюда и нажмите «Сохранить». Карта не нужна'],
     models: [
       { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', note: 'лучшее качество' },
       { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite', note: 'быстрее, больше лимит' },

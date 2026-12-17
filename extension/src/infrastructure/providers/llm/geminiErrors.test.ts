@@ -46,6 +46,12 @@ describe('Gemini errors', () => {
     expect((error as Error).message).not.toMatch(/no body/);
   });
 
+  it('new-style AQ. key rejected («Invalid Auth key.») → «ключ не подошёл»', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => geminiError('Invalid Auth key.', 'INVALID_ARGUMENT')));
+    const error = await gemini().generate(lesson(), VideoType.EDUCATIONAL).catch((e: unknown) => e);
+    expect((error as DomainError).code).toBe('INVALID_API_KEY');
+  });
+
   it('bad key → «ключ не подошёл»', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => geminiError('API key not valid. Please pass a valid API key.', 'INVALID_ARGUMENT')));
     const error = await gemini().generate(lesson(), VideoType.EDUCATIONAL).catch((e: unknown) => e);

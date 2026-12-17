@@ -2,7 +2,7 @@ import OpenAI from 'openai';
 import type { IApiKeyValidator, KeyValidationResult } from '@domain/ports/IApiKeyValidator';
 import { SummaryProvider } from '@domain/valueObjects/Providers';
 import { runtimeInfo } from '../providers/llm/GroqProvider';
-import { isLocationBlocked, unwrapArrayErrors } from '../providers/llm/providerFetch';
+import { isBadKeyMessage, isLocationBlocked, unwrapArrayErrors } from '../providers/llm/providerFetch';
 
 /** Проверка ключа тестовым запросом (список моделей — бесплатный и быстрый). */
 export class ApiKeyValidator implements IApiKeyValidator {
@@ -30,17 +30,17 @@ export class ApiKeyValidator implements IApiKeyValidator {
           if (isLocationBlocked(text)) {
             return { valid: false, reason: 'network', message: 'Ключ Gemini сохранён, но Google не пускает к Gemini API из вашей страны — нужен VPN. Без него используйте Groq или OpenRouter' };
           }
-          if (probe instanceof OpenAI.BadRequestError && /api[ _-]?key/i.test(text)) {
-            return { valid: false, reason: 'invalid', message: 'Ключ Google Gemini не подошёл (должен начинаться с AIza)' };
+          if (probe instanceof OpenAI.BadRequestError && isBadKeyMessage(text)) {
+            return { valid: false, reason: 'invalid', message: 'Ключ Google Gemini не подошёл — скопируйте его заново кнопкой «Copy key» в AI Studio' };
           }
         }
       }
       return { valid: true };
     } catch (error) {
       // Gemini отвечает на неверный ключ кодом 400 «API key not valid»
-      const badKey = error instanceof OpenAI.BadRequestError && /api[ _-]?key/i.test(error.message);
+      const badKey = error instanceof OpenAI.BadRequestError && isBadKeyMessage(error.message);
       if (badKey || error instanceof OpenAI.AuthenticationError || (error instanceof OpenAI.PermissionDeniedError && !/location|region|country/i.test(error.message))) {
-        const prefix = info.keyPlaceholder.endsWith('...') ? ` (должен начинаться с ${info.keyPlaceholder.replace('...', '')})` : '';
+        const prefix = /^[\w-]+\.\.\.$/.test(info.keyPlaceholder) ? ` (должен начинаться с ${info.keyPlaceholder.replace('...', '')})` : '';
         return { valid: false, reason: 'invalid', message: `Ключ ${name} не подошёл${prefix}` };
       }
       if (error instanceof OpenAI.RateLimitError) {

@@ -4,7 +4,7 @@ import type { ChatPrompt } from '@shared/prompts';
 import { isJsonModeUnsupported, isModelUnavailable, rankModels, reasoningParams } from '@shared/modelSelection';
 import { ModelRouter, parseRateLimit, RateLimitExhaustedError, SkipModelError, type RateLimitInfo } from '@shared/modelRouter';
 import { LlmResponseCache } from '../../adapters/LlmResponseCache';
-import { isLocationBlocked, unwrapArrayErrors } from './providerFetch';
+import { isBadKeyMessage, isLocationBlocked, unwrapArrayErrors } from './providerFetch';
 import type { Screenshot } from '@domain/entities/Screenshot';
 import type { Summary } from '@domain/entities/Summary';
 import type { Transcript } from '@domain/entities/Transcript';
@@ -123,7 +123,7 @@ export class OpenAICompatibleSummaryProvider implements ISummaryService {
           const status = error instanceof OpenAI.APIError ? error.status : undefined;
           const message = error instanceof Error ? error.message : String(error);
           if (jsonMode && isJsonModeUnsupported(status, message)) continue;
-          if (jsonMode && status === 400 && !isLocationBlocked(message) && !/api[ _-]?key/i.test(message)) {
+          if (jsonMode && status === 400 && !isLocationBlocked(message) && !isBadKeyMessage(message)) {
             this.logger.warn('request rejected, retrying without extra params', { model, message });
             continue;
           }
@@ -203,7 +203,7 @@ export class OpenAICompatibleSummaryProvider implements ISummaryService {
       if (error instanceof OpenAI.AuthenticationError || error instanceof OpenAI.PermissionDeniedError) {
         throw new InvalidApiKeyError(this.config.id);
       }
-      if (error instanceof OpenAI.BadRequestError && /api[ _-]?key not valid|invalid api[ _-]?key/i.test(error.message)) {
+      if (error instanceof OpenAI.BadRequestError && isBadKeyMessage(error.message)) {
         throw new InvalidApiKeyError(this.config.id);
       }
       if (error instanceof RateLimitExhaustedError) {

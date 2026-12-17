@@ -20,6 +20,11 @@ export async function unwrapArrayErrors(input: RequestInfo | URL, init?: Request
   return response;
 }
 
+/** Ответ «ключ неверный» у Gemini приходит кодом 400: «API key not valid», «Invalid Auth key». */
+export function isBadKeyMessage(message: string): boolean {
+  return /api[ _-]?key not valid|valid api[ _-]?key|invalid (api|auth)[ _-]?key|invalid authorization|authorization header/i.test(message);
+}
+
 /** Провайдер недоступен из страны пользователя (Gemini без VPN). */
 export function isLocationBlocked(message: string): boolean {
   return /location is not supported|not available in your (country|region)|unsupported (country|region|location)|FAILED_PRECONDITION/i.test(message);
