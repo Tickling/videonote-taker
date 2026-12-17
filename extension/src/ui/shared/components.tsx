@@ -1,5 +1,5 @@
 import { AlertTriangle, BookOpen, CheckCircle2, Loader2, Settings, X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { SUPPORTED_LANGUAGES } from '@domain/valueObjects/Language';
 import { VIDEO_TYPES, VideoType } from '@domain/valueObjects/VideoType';
 import { VIDEO_TYPE_HINTS, VIDEO_TYPE_LABELS } from '@infrastructure/exporters/labels';
@@ -145,11 +145,39 @@ export function LanguageSelect({ value, onChange, className }: { value: string; 
   );
 }
 
-export function ProgressBar({ progress, stage }: { progress: number; stage: string }) {
+/** «≈ 12 мин», «≈ 1 ч 05 мин», «< 1 мин». */
+export function formatEta(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  if (s < 60) return '< 1 мин';
+  const minutes = Math.round(s / 60);
+  if (minutes < 60) return `≈ ${minutes} мин`;
+  return `≈ ${Math.floor(minutes / 60)} ч ${String(minutes % 60).padStart(2, '0')} мин`;
+}
+
+/** Секунды до конца с учётом времени, прошедшего после последнего обновления (тикает раз в секунду). */
+function useCountdown(etaSeconds: number | undefined, etaAt: number | undefined): number | undefined {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (etaSeconds === undefined) return undefined;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [etaSeconds]);
+  if (etaSeconds === undefined) return undefined;
+  return etaSeconds - (etaAt ? Math.max(0, (now - etaAt) / 1000) : 0);
+}
+
+export function ProgressBar({ progress, stage, etaSeconds, etaAt }: { progress: number; stage: string; etaSeconds?: number; etaAt?: number }) {
+  const left = useCountdown(etaSeconds, etaAt);
   return (
     <div className="space-y-1.5" role="status" aria-live="polite">
       <div className="flex items-center gap-2 text-sm text-slate-600">
-        <Loader2 size={14} className="animate-spin text-orange-500" />
+        {left === undefined ? (
+          <Loader2 size={14} className="shrink-0 animate-spin text-orange-500" />
+        ) : (
+          <span className="shrink-0 rounded-md bg-orange-50 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-orange-700" title="Оценка по скорости уже готовых частей">
+            {left > 0 ? `осталось ${formatEta(left)}` : 'почти готово'}
+          </span>
+        )}
         <span className="flex-1 truncate">{stage}</span>
         <span className="tabular-nums text-slate-400">{Math.round(progress)}%</span>
       </div>

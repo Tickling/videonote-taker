@@ -28,7 +28,13 @@ export interface SummarizeOptions {
   screenshotTimestamps?: number[];
   /** Максимум символов транскрипта на один запрос (зависит от лимитов провайдера). */
   maxCharsPerRequest: number;
-  onProgress?: (done: number, total: number) => void;
+  /**
+   * done/total — шаги (запросы к модели); etaSeconds — сколько осталось по фактической
+   * скорости уже сделанных шагов (с ожиданием из-за лимитов), до первого шага — не известно.
+   */
+  onProgress?: (done: number, total: number, etaSeconds?: number) => void;
+  /** Часы для тестов */
+  now?: () => number;
 }
 
 export interface SummarizeResult extends RawSummary {
@@ -47,6 +53,38 @@ export function topicsToMarkdown(topics: RawTopic[]): string {
   return topics
     .map((t) => `### [${formatTimecode(t.timestamp)}] ${t.title}\n\n${t.text.trim()}`)
     .join('\n\n');
+}
+
+/** Сколько запросов уйдёт на объединение n частей группами по MERGE_GROUP_SIZE (как в mergeAll). */
+export function countMergeSteps(parts: number): number {
+  if (parts <= 1) return 0;
+  let level = parts;
+  let steps = 0;
+  while (level > MERGE_GROUP_SIZE) {
+    const groups = Math.ceil(level / MERGE_GROUP_SIZE);
+    steps += level % MERGE_GROUP_SIZE === 1 ? groups - 1 : groups;
+    level = groups;
+  }
+  return steps + 1;
+}
+
+/** Счётчик шагов с оценкой оставшегося времени. */
+function progressTracker(total: number, options: SummarizeOptions): { report: () => void; step: () => void } {
+  const now = options.now ?? Date.now;
+  const started = now();
+  let done = 0;
+  const report = (): void => {
+    const elapsed = (now() - started) / 1000;
+    const eta = done > 0 ? Math.round((elapsed / done) * (total - done)) : undefined;
+    options.onProgress?.(Math.min(done, total), total, done >= total ? 0 : eta);
+  };
+  return {
+    report,
+    step: () => {
+      done += 1;
+      report();
+    },
+  };
 }
 
 /** Время начала части — по первой метке [ММ:СС] в её тексте. */
@@ -85,7 +123,8 @@ async function summarizeAs(complete: ChatCompletionFn, options: SummarizeOptions
   const text = formatTranscriptForPrompt(options.segments);
   if (!text) throw new Error('Транскрипт пуст — нечего конспектировать');
   const parts = splitTranscript(text, options.maxCharsPerRequest);
-  const total = parts.length > 1 ? parts.length + 1 : 1;
+  const progress = progressTracker(parts.length + countMergeSteps(parts.length), options);
+  progress.report();
 
   const prompt = (transcript: string, index: number, count: number): ChatPrompt =>
     buildSummaryPrompt({
@@ -100,7 +139,7 @@ async function summarizeAs(complete: ChatCompletionFn, options: SummarizeOptions
   if (parts.length === 1) {
     try {
       const result = await parseWithRetry(complete, prompt(parts[0] ?? '', 0, 1));
-      options.onProgress?.(1, 1);
+      progress.step();
       return withTopicNotes(result, result.topics);
     } catch (error) {
       if (!isTooLarge(error)) throw error;
@@ -112,20 +151,18 @@ async function summarizeAs(complete: ChatCompletionFn, options: SummarizeOptions
   // Последовательно: бесплатные лимиты Groq считают токены в минуту
   const partials: RawSummary[] = [];
   for (const [index, part] of parts.entries()) {
-    options.onProgress?.(index, total);
     const results = await summarizePart(complete, part, (t) => prompt(t, index, parts.length));
     partials.push(...results.map((r) => withPartTopic(r, partStart(part), partials.length + 1)));
+    progress.step();
   }
-  options.onProgress?.(parts.length, total);
 
   let merged: RawSummary;
   try {
-    merged = await mergeAll(complete, partials, videoType, options);
+    merged = await mergeAll(complete, partials, videoType, options, progress.step);
   } catch (error) {
     if (isTooLarge(error)) merged = emptySummary();
     else throw error;
   }
-  options.onProgress?.(total, total);
 
   const topics = partials.flatMap((p) => p.topics);
   return withTopicNotes(
@@ -143,7 +180,13 @@ async function summarizeAs(complete: ChatCompletionFn, options: SummarizeOptions
 }
 
 /** Объединяет части группами по MERGE_GROUP_SIZE, пока не останется одна группа. */
-async function mergeAll(complete: ChatCompletionFn, partials: RawSummary[], videoType: VideoTypeId, options: SummarizeOptions): Promise<RawSummary> {
+async function mergeAll(
+  complete: ChatCompletionFn,
+  partials: RawSummary[],
+  videoType: VideoTypeId,
+  options: SummarizeOptions,
+  onStep: () => void,
+): Promise<RawSummary> {
   let level = partials;
   while (level.length > MERGE_GROUP_SIZE) {
     const next: RawSummary[] = [];
@@ -154,10 +197,13 @@ async function mergeAll(complete: ChatCompletionFn, partials: RawSummary[], vide
         continue;
       }
       next.push(await parseWithRetry(complete, buildMergePrompt(group, videoType, options.language, options.title, { final: false })));
+      onStep();
     }
     level = next;
   }
-  return parseWithRetry(complete, buildMergePrompt(level, videoType, options.language, options.title));
+  const result = await parseWithRetry(complete, buildMergePrompt(level, videoType, options.language, options.title));
+  onStep();
+  return result;
 }
 
 /** Тема части: заголовок от модели (или первый таймкод), время — начало части. */

@@ -55,7 +55,7 @@ export function CreateNoteForm(p: Props) {
         </p>
       )}
       {p.realtime?.state?.error && <ErrorBanner error={{ code: 'REALTIME', message: p.realtime.state.error }} />}
-      {running && p.task && <ProgressBar progress={p.task.progress} stage={p.task.stage} />}
+      {running && p.task && <ProgressBar progress={p.task.progress} stage={p.task.stage} {...(p.task.etaSeconds !== undefined ? { etaSeconds: p.task.etaSeconds, etaAt: p.task.updatedAt } : {})} />}
       {error && <ErrorBanner error={error} onRetry={p.onCreate} />}
       {p.task?.status === 'completed' && p.task.warning && <ErrorBanner tone="warning" error={p.task.warning} />}
     </div>

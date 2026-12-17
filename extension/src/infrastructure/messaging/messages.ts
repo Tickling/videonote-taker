@@ -7,6 +7,8 @@ export interface TaskState {
   status: 'running' | 'completed' | 'failed';
   progress: number;
   stage: string;
+  /** Сколько примерно осталось, сек — на момент updatedAt */
+  etaSeconds?: number;
   error?: { code: string; message: string };
   /** Предупреждение при частичном успехе (например, транскрипт есть, ключа Groq нет) */
   warning?: { code: string; message: string };

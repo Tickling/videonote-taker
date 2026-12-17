@@ -119,10 +119,11 @@ export abstract class OpenAICompatibleSummaryProvider implements ISummaryService
         maxCharsPerRequest: this.config.maxCharsPerRequest,
         screenshotTimestamps: screenshots.map((s) => s.timestamp.seconds),
         ...(options.title ? { title: options.title } : {}),
-        onProgress: (done, total) =>
+        onProgress: (done, total, etaSeconds) =>
           options.onProgress?.({
             progress: Math.round((done / total) * 100),
-            stage: total > 1 ? `Пишем конспект: часть ${Math.min(done + 1, total)} из ${total}…` : 'Пишем конспект…',
+            stage: total > 1 ? `Пишем конспект: шаг ${Math.min(done + 1, total)} из ${total}…` : 'Пишем конспект…',
+            ...(etaSeconds !== undefined ? { etaSeconds } : {}),
           }),
       });
       return {

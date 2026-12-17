@@ -160,3 +160,54 @@ describe('читаемый конспект', () => {
     expect(buildSummarySections(s, 'educational').map((x) => x.title)).toEqual(['Главные мысли и идеи', 'О чём видео', 'Подробно по темам', 'Таймкоды']);
   });
 });
+
+describe('прогресс и оставшееся время', () => {
+  it('число шагов объединения совпадает с реальным числом запросов', async () => {
+    const { countMergeSteps } = await import('./summarize');
+    for (const parts of [2, 6, 7, 12, 13, 20, 33, 37, 40]) {
+      let merges = 0;
+      let n = 0;
+      await summarizeTranscript(
+        async (p) => {
+          if (isMerge(p)) {
+            merges += 1;
+            return '{"shortResume":"свод","ideas":["и"]}';
+          }
+          n += 1;
+          return JSON.stringify({ topic: `Т${n}`, shortResume: `ч${n}` });
+        },
+        { segments: Array.from({ length: parts }, (_, i) => ({ start: i * 60, text: 'слово '.repeat(40) })), videoType: 'educational', language: 'ru', maxCharsPerRequest: 300 },
+      );
+      expect(n).toBe(parts);
+      expect(countMergeSteps(parts)).toBe(merges);
+    }
+    expect(countMergeSteps(1)).toBe(0);
+  });
+
+  it('оценивает оставшееся время по скорости готовых шагов', async () => {
+    let clock = 0;
+    const updates: Array<[number, number, number | undefined]> = [];
+    await summarizeTranscript(
+      async (p) => {
+        clock += 30_000; // каждый запрос — 30 секунд
+        return isMerge(p) ? '{"shortResume":"свод"}' : '{"topic":"Т","shortResume":"ч"}';
+      },
+      {
+        segments: Array.from({ length: 3 }, (_, i) => ({ start: i * 60, text: 'слово '.repeat(40) })),
+        videoType: 'educational',
+        language: 'ru',
+        maxCharsPerRequest: 300,
+        now: () => clock,
+        onProgress: (done, total, eta) => updates.push([done, total, eta]),
+      },
+    );
+    // 3 части + 1 объединение = 4 шага по 30 с
+    expect(updates).toEqual([
+      [0, 4, undefined],
+      [1, 4, 90],
+      [2, 4, 60],
+      [3, 4, 30],
+      [4, 4, 0],
+    ]);
+  });
+});
