@@ -136,7 +136,8 @@ export abstract class OpenAICompatibleSummaryProvider implements ISummaryService
         rating: raw.rating,
         furtherReading: raw.furtherReading,
         example: raw.example,
-        videoType,
+        videoType: raw.videoType as VideoType,
+        autoDetected: raw.autoDetected,
         provider: this.config.provider,
       };
     } catch (error) {

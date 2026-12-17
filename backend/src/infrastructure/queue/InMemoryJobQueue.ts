@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto';
 import type { ProcessVideoJobUseCase } from '../../application/ProcessVideoJobUseCase.js';
 import { toAppError } from '../../domain/errors.js';
 import type { IJobRepository, ILogger } from '../../domain/ports.js';
-import type { Credentials, Job, TranscriptionMode, VideoTypeId } from '../../domain/types.js';
+import type { Credentials, Job, TranscriptionMode, VideoTypeChoice } from '../../domain/types.js';
 
 export interface EnqueueParams {
   videoUrl: string;
   language: string;
-  videoType: VideoTypeId;
+  videoType: VideoTypeChoice;
   mode: TranscriptionMode;
   generateSummary: boolean;
 }

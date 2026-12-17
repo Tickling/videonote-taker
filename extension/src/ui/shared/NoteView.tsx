@@ -5,7 +5,7 @@ import type { VideoNote } from '@domain/entities/VideoNote';
 import { Timestamp } from '@domain/valueObjects/Timestamp';
 import type { VideoType } from '@domain/valueObjects/VideoType';
 import { summarySections, type SummarySection } from '@infrastructure/exporters/summaryView';
-import { PLATFORM_LABELS, SUMMARY_PROVIDER_LABELS, TRANSCRIPT_SOURCE_LABELS, VIDEO_TYPE_HINTS, VIDEO_TYPE_LABELS } from '@infrastructure/exporters/labels';
+import { PLATFORM_LABELS, SUMMARY_PROVIDER_LABELS, TRANSCRIPT_SOURCE_LABELS, VIDEO_TYPE_HINTS, VIDEO_TYPE_LABELS, videoTypeText } from '@infrastructure/exporters/labels';
 import { downloadBlob } from './actions';
 import { Button, cx, Tabs } from './components';
 import { useContainer } from './hooks';
@@ -44,6 +44,11 @@ function TimeLink({ seconds, note, onSeek }: { seconds: number; note: VideoNote;
   );
 }
 
+/** Однострочный Markdown (**жирный**, *курсив*, `код`) без лишних абзацев — для пунктов списка. */
+function InlineMarkdown({ text }: { text: string }) {
+  return <ReactMarkdown components={{ p: ({ children }) => <>{children}</> }}>{text}</ReactMarkdown>;
+}
+
 /** [ММ:СС] в Markdown → кликабельные ссылки. */
 function linkify(markdown: string): string {
   return markdown.replace(/\[(\d{1,2}(?::\d{2}){1,2})\](?!\()/g, (_m, code: string) => `[${code}](#t=${code})`);
@@ -66,9 +71,9 @@ function SectionView({
   switch (section.kind) {
     case 'text':
       return (
-        <section>
+        <section className="prose-note text-sm leading-relaxed text-slate-800">
           <H3>{section.title}</H3>
-          <p className="text-sm leading-relaxed text-slate-800">{section.text}</p>
+          <ReactMarkdown components={{ a: markdownLink }}>{linkify(section.text)}</ReactMarkdown>
         </section>
       );
     case 'markdown':
@@ -84,7 +89,9 @@ function SectionView({
           <H3>{section.title}</H3>
           <ul className="list-disc space-y-1 pl-5 text-sm text-slate-800">
             {section.items.map((item, i) => (
-              <li key={i}>{item}</li>
+              <li key={i}>
+                <InlineMarkdown text={item} />
+              </li>
             ))}
           </ul>
         </section>
@@ -191,7 +198,7 @@ function SummaryPanel({ note, onSeek, onGenerateSummary, summaryBusy, header }: 
             <SectionView key={section.title} section={section} note={note} markdownLink={markdownLink} {...(onSeek ? { onSeek } : {})} />
           ))}
           <p className="text-[11px] text-slate-400">
-            Конспект: {SUMMARY_PROVIDER_LABELS[s.provider]} · {VIDEO_TYPE_LABELS[s.videoType].label}
+            Конспект: {SUMMARY_PROVIDER_LABELS[s.provider]} · {videoTypeText(note)}
           </p>
           {onGenerateSummary && (
             <div className="flex items-center gap-1.5 border-t border-slate-100 pt-3">
@@ -325,13 +332,10 @@ export function ExportBar({ note }: { note: VideoNote }) {
 }
 
 export function NoteMeta({ note }: { note: VideoNote }) {
-  const type = VIDEO_TYPE_LABELS[note.videoType];
   return (
     <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
       <span className="rounded-full bg-slate-100 px-2 py-0.5">{PLATFORM_LABELS[note.platform]}</span>
-      <span className="rounded-full bg-slate-100 px-2 py-0.5">
-        {type.emoji} {type.label}
-      </span>
+      <span className="rounded-full bg-slate-100 px-2 py-0.5">{videoTypeText(note)}</span>
       <span>{note.updatedAt.toLocaleDateString('ru-RU')}</span>
     </div>
   );

@@ -41,13 +41,14 @@ export class GenerateSummaryUseCase {
       const fresh = (await this.notes.findById(note.id)) ?? note;
       const updated: VideoNote = {
         ...fresh,
-        videoType,
+        // При «Авто» сервис вернул определённый тип — он и сохраняется в заметке
+        videoType: summary.videoType,
         language,
-        summary: { ...summary, videoType, provider, createdAt: new Date() },
+        summary: { ...summary, provider, createdAt: new Date() },
         updatedAt: new Date(),
       };
       await this.notes.save(updated);
-      this.logger.info('summary generated', { note: note.id, provider, videoType });
+      this.logger.info('summary generated', { note: note.id, provider, videoType: summary.videoType, autoDetected: summary.autoDetected ?? false });
       return updated;
     } catch (error) {
       if (error instanceof DomainError) throw error;

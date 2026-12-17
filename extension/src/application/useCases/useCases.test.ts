@@ -79,12 +79,14 @@ describe('GenerateSummaryUseCase', () => {
   const summaryService = (impl?: () => Promise<never>): ISummaryService & { generate: ReturnType<typeof vi.fn> } => ({
     generate: vi.fn(
       impl ??
-        (async () => ({
+        // Как настоящий сервис: пишет по выбранному типу, а «Авто» превращает в конкретный
+        (async (_transcript: unknown, videoType: VideoType) => ({
           shortResume: 'Кратко',
           keyPoints: [{ text: 'k', timestamp: new Timestamp(10) }],
           detailedNotes: '## Заметки',
           quotes: [],
-          videoType: VideoType.EDUCATIONAL,
+          videoType: videoType === VideoType.AUTO ? VideoType.INTERVIEW : videoType,
+          autoDetected: videoType === VideoType.AUTO,
           provider: SummaryProvider.GROQ,
         })),
     ),
@@ -99,6 +101,16 @@ describe('GenerateSummaryUseCase', () => {
     expect(updated.summary?.videoType).toBe(VideoType.MOVIE);
     expect(updated.videoType).toBe(VideoType.MOVIE);
     expect(groq.generate).toHaveBeenCalledWith(note.transcript, VideoType.MOVIE, [], expect.objectContaining({ language: 'ru', title: 'Лекция' }));
+  });
+
+  it('«Авто»: в заметку сохраняется тип, который определил сервис', async () => {
+    const { notes, note } = await transcribed();
+    const groq = summaryService();
+    const factory = new SummaryServiceFactory(groq, summaryService(), new InMemorySettingsRepository({ ...DEFAULT_SETTINGS, groqApiKey: 'gsk' }));
+    const updated = await new GenerateSummaryUseCase(factory, notes, silentLogger).execute({ noteId: note.id, videoType: VideoType.AUTO });
+    expect(groq.generate).toHaveBeenCalledWith(note.transcript, VideoType.AUTO, [], expect.anything());
+    expect(updated.videoType).toBe(VideoType.INTERVIEW);
+    expect(updated.summary?.autoDetected).toBe(true);
   });
 
   it('fails for missing notes and empty transcripts', async () => {

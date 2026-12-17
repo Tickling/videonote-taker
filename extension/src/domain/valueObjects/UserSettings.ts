@@ -20,7 +20,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   openaiApiKey: null,
   groqApiKey: null,
   defaultLanguage: 'ru',
-  defaultVideoType: VideoType.EDUCATIONAL,
+  defaultVideoType: VideoType.AUTO,
   backendUrl: DEFAULT_BACKEND_URL,
 };
 

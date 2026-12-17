@@ -1,15 +1,28 @@
 // Общий алгоритм саммаризации поверх любой OpenAI-совместимой функции chat completion.
 // Длинные видео: части конспектируются по очереди, таймкоды и цитаты склеиваются локально,
 // а модель на шаге объединения получает только краткое содержание частей — так запрос
-// укладывается в бесплатные лимиты Groq.
+// укладывается в бесплатные лимиты Groq. Части объединяются группами (дерево), поэтому
+// даже многочасовое видео не упирается в лимит на шаге объединения.
+import { detectVideoType } from './detectType.js';
 import { buildMergePrompt, buildSummaryPrompt, formatTranscriptForPrompt, splitTranscript, type ChatPrompt } from './prompts.js';
-import { emptySummary, parseSummary, type PromptSegment, type RawSummary, type RawTimedItem, type VideoTypeId } from './summaryContract.js';
+import {
+  emptySummary,
+  parseSummary,
+  type PromptSegment,
+  type RawSummary,
+  type RawTimedItem,
+  type RawTopic,
+  type VideoTypeChoice,
+  type VideoTypeId,
+} from './summaryContract.js';
+import { formatTimecode, parseTimecode } from './timecode.js';
 
 export type ChatCompletionFn = (prompt: ChatPrompt) => Promise<string>;
 
 export interface SummarizeOptions {
   segments: PromptSegment[];
-  videoType: VideoTypeId;
+  /** 'auto' — тип определит модель по названию и фрагментам транскрипта */
+  videoType: VideoTypeChoice;
   language: string;
   title?: string;
   screenshotTimestamps?: number[];
@@ -18,8 +31,29 @@ export interface SummarizeOptions {
   onProgress?: (done: number, total: number) => void;
 }
 
+export interface SummarizeResult extends RawSummary {
+  /** Тип, по которому написан конспект (при 'auto' — определённый моделью) */
+  videoType: VideoTypeId;
+  autoDetected: boolean;
+}
+
 const MAX_TIMECODES = 30;
 const MAX_QUOTES = 10;
+/** Сколько частей объединяется за один запрос: больше — риск упереться в лимит токенов */
+export const MERGE_GROUP_SIZE = 6;
+
+/** Темы → Markdown: «### [ММ:СС] Заголовок» и короткий разбор под ним. */
+export function topicsToMarkdown(topics: RawTopic[]): string {
+  return topics
+    .map((t) => `### [${formatTimecode(t.timestamp)}] ${t.title}\n\n${t.text.trim()}`)
+    .join('\n\n');
+}
+
+/** Время начала части — по первой метке [ММ:СС] в её тексте. */
+function partStart(part: string): number {
+  const match = part.match(/^\[(\d{1,2}(?::\d{2}){1,2})\]/);
+  return (match?.[1] && parseTimecode(match[1])) || 0;
+}
 
 /** Запрос «слишком большой» для лимита провайдера (HTTP 413) — часть надо разделить. */
 function isTooLarge(error: unknown): boolean {
@@ -41,7 +75,13 @@ function dedupeTimed(items: RawTimedItem[], max: number): RawTimedItem[] {
   return Array.from({ length: max }, (_, i) => out[Math.floor(i * step)]).filter((x): x is RawTimedItem => Boolean(x));
 }
 
-export async function summarizeTranscript(complete: ChatCompletionFn, options: SummarizeOptions): Promise<RawSummary> {
+export async function summarizeTranscript(complete: ChatCompletionFn, options: SummarizeOptions): Promise<SummarizeResult> {
+  if (options.videoType !== 'auto') return { ...(await summarizeAs(complete, options, options.videoType)), videoType: options.videoType, autoDetected: false };
+  const videoType = await detectVideoType(complete, { segments: options.segments, ...(options.title ? { title: options.title } : {}) });
+  return { ...(await summarizeAs(complete, options, videoType)), videoType, autoDetected: true };
+}
+
+async function summarizeAs(complete: ChatCompletionFn, options: SummarizeOptions, videoType: VideoTypeId): Promise<RawSummary> {
   const text = formatTranscriptForPrompt(options.segments);
   if (!text) throw new Error('Транскрипт пуст — нечего конспектировать');
   const parts = splitTranscript(text, options.maxCharsPerRequest);
@@ -49,7 +89,7 @@ export async function summarizeTranscript(complete: ChatCompletionFn, options: S
 
   const prompt = (transcript: string, index: number, count: number): ChatPrompt =>
     buildSummaryPrompt({
-      videoType: options.videoType,
+      videoType,
       language: options.language,
       transcript,
       ...(options.title ? { title: options.title } : {}),
@@ -61,11 +101,11 @@ export async function summarizeTranscript(complete: ChatCompletionFn, options: S
     try {
       const result = await parseWithRetry(complete, prompt(parts[0] ?? '', 0, 1));
       options.onProgress?.(1, 1);
-      return result;
+      return withTopicNotes(result, result.topics);
     } catch (error) {
       if (!isTooLarge(error)) throw error;
       // Не влезло в лимит — делим пополам и идём через объединение
-      return summarizeTranscript(complete, { ...options, maxCharsPerRequest: Math.ceil(text.length / 2) + 1 });
+      return summarizeAs(complete, { ...options, maxCharsPerRequest: Math.ceil(text.length / 2) + 1 }, videoType);
     }
   }
 
@@ -73,27 +113,71 @@ export async function summarizeTranscript(complete: ChatCompletionFn, options: S
   const partials: RawSummary[] = [];
   for (const [index, part] of parts.entries()) {
     options.onProgress?.(index, total);
-    partials.push(...(await summarizePart(complete, part, (t) => prompt(t, index, parts.length))));
+    const results = await summarizePart(complete, part, (t) => prompt(t, index, parts.length));
+    partials.push(...results.map((r) => withPartTopic(r, partStart(part), partials.length + 1)));
   }
   options.onProgress?.(parts.length, total);
 
   let merged: RawSummary;
   try {
-    merged = await parseWithRetry(complete, buildMergePrompt(partials, options.videoType, options.language, options.title));
+    merged = await mergeAll(complete, partials, videoType, options);
   } catch (error) {
     if (isTooLarge(error)) merged = emptySummary();
     else throw error;
   }
   options.onProgress?.(total, total);
 
-  return {
-    ...merged,
-    shortResume: merged.shortResume || partials.map((p) => p.shortResume).filter(Boolean).join(' '),
-    ideas: merged.ideas.length ? merged.ideas : partials.flatMap((p) => p.ideas).slice(0, 10),
-    characters: merged.characters.length ? merged.characters : uniqueCharacters(partials),
-    keyPoints: dedupeTimed(partials.flatMap((p) => p.keyPoints), MAX_TIMECODES),
-    quotes: dedupeTimed(partials.flatMap((p) => p.quotes), MAX_QUOTES),
-  };
+  const topics = partials.flatMap((p) => p.topics);
+  return withTopicNotes(
+    {
+      ...merged,
+      // Запасной вариант, если объединение не удалось: начало видео, а подробности — в темах ниже
+      shortResume: merged.shortResume || partials.slice(0, 2).map((p) => p.shortResume).filter(Boolean).join('\n\n'),
+      ideas: merged.ideas.length ? merged.ideas : evenly(partials.flatMap((p) => p.ideas), 10),
+      characters: merged.characters.length ? merged.characters : uniqueCharacters(partials),
+      keyPoints: dedupeTimed(partials.flatMap((p) => p.keyPoints), MAX_TIMECODES),
+      quotes: dedupeTimed(partials.flatMap((p) => p.quotes), MAX_QUOTES),
+    },
+    topics,
+  );
+}
+
+/** Объединяет части группами по MERGE_GROUP_SIZE, пока не останется одна группа. */
+async function mergeAll(complete: ChatCompletionFn, partials: RawSummary[], videoType: VideoTypeId, options: SummarizeOptions): Promise<RawSummary> {
+  let level = partials;
+  while (level.length > MERGE_GROUP_SIZE) {
+    const next: RawSummary[] = [];
+    for (let i = 0; i < level.length; i += MERGE_GROUP_SIZE) {
+      const group = level.slice(i, i + MERGE_GROUP_SIZE);
+      if (group.length === 1 && group[0]) {
+        next.push(group[0]);
+        continue;
+      }
+      next.push(await parseWithRetry(complete, buildMergePrompt(group, videoType, options.language, options.title, { final: false })));
+    }
+    level = next;
+  }
+  return parseWithRetry(complete, buildMergePrompt(level, videoType, options.language, options.title));
+}
+
+/** Тема части: заголовок от модели (или первый таймкод), время — начало части. */
+function withPartTopic(partial: RawSummary, start: number, number: number): RawSummary {
+  if (!partial.shortResume) return partial;
+  const title = partial.topics[0]?.title || partial.keyPoints[0]?.text || `Часть ${number}`;
+  return { ...partial, topics: [{ title, timestamp: start, text: partial.shortResume }] };
+}
+
+/** Темы сохраняются как Markdown в detailedNotes — так их показывают экран, Word и Markdown. */
+function withTopicNotes(summary: RawSummary, topics: RawTopic[]): RawSummary {
+  if (!topics.length) return summary;
+  return { ...summary, topics, detailedNotes: topicsToMarkdown(topics) };
+}
+
+/** Равномерная выборка по всему видео, а не только из первых частей. */
+function evenly<T>(items: T[], max: number): T[] {
+  if (items.length <= max) return items;
+  const step = items.length / max;
+  return Array.from({ length: max }, (_, i) => items[Math.floor(i * step)]).filter((x): x is T => x !== undefined);
 }
 
 function uniqueCharacters(partials: RawSummary[]): RawSummary['characters'] {

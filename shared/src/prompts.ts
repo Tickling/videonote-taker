@@ -28,6 +28,23 @@ const TIMECODES = '"timecodes": [{ "text": "что происходит в эт�
 const TIMECODES_RULE =
   'timecodes — оглавление видео по порядку: моменты, где начинается новая тема или происходит важное. timestamp — число секунд от начала, бери из меток [ММ:СС] транскрипта.';
 
+/** Как писать текст, чтобы его было легко читать. */
+const READABILITY_RULE = [
+  'Оформление текста — важно, конспект читают с экрана:',
+  '- пиши короткими абзацами по 2–3 предложения; абзацы разделяй пустой строкой (\\n\\n);',
+  '- в каждом абзаце и в каждом пункте списка выдели **жирным** главное — 2–5 ключевых слов, а не целые предложения;',
+  '- не начинай фразы со слов «В этой части», «В видео рассказывается», «Автор говорит» — сразу излагай суть.',
+].join('\n');
+
+const ADS_RULE =
+  'Пропускай рекламные интеграции, спонсорские вставки, промокоды и призывы подписаться — их не должно быть ни в одном поле.';
+
+const TOPICS =
+  '"topics": [{ "title": "заголовок темы, 3–7 слов", "timestamp": 125, "text": "разбор темы: 1–2 коротких абзаца, главное **жирным**" }]';
+const TOPICS_RULE = 'topics — 3–8 смысловых блоков видео по порядку: где начинается тема (timestamp) и её суть.';
+const PART_TOPIC = '"topic": "заголовок главной темы этой части, 3–7 слов"';
+const PART_RESUME = '"shortResume": "суть этой части: 2–4 предложения, главное **жирным**"';
+
 interface TypeSpec {
   title: string;
   /** Полный ответ (видео целиком или короткое видео) */
@@ -43,47 +60,48 @@ const SPECS: Record<VideoTypeId, TypeSpec> = {
   educational: {
     title: 'ОБУЧАЮЩЕЕ видео',
     full: [
-      '"ideas": ["главная мысль или идея урока"]',
-      '"shortResume": "о чём видео: 3–5 предложений"',
+      '"ideas": ["главная мысль, ключевое — **жирным**"]',
+      '"shortResume": "о чём видео: 2–3 коротких абзаца"',
+      TOPICS,
       TIMECODES,
       '"furtherReading": [{ "title": "книга, статья или тема для изучения", "why": "чем поможет" }]',
       '"example": "практический пример по теме видео (Markdown, можно с кодом)"',
     ],
-    part: ['"ideas": ["главная мысль этой части"]', '"shortResume": "о чём эта часть: 2–3 предложения"', TIMECODES],
-    rules:
-      'ideas — 5–10 главных мыслей и идей (каждая — законченное утверждение). furtherReading — 3–5 реальных источников (книги, документация, курсы) для углубления темы; не выдумывай несуществующие. example — один наглядный пример, который закрепляет материал урока.',
+    part: [PART_TOPIC, '"ideas": ["главная мысль этой части, ключевое — **жирным**"]', PART_RESUME, TIMECODES],
+    rules: 'ideas — 5–10 главных мыслей и идей (каждая — законченное утверждение). furtherReading — 3–5 реальных источников (книги, документация, курсы) для углубления темы; не выдумывай несуществующие. example — один наглядный пример, который закрепляет материал урока.',
     reduce: ['"ideas"', '"shortResume"', '"furtherReading"', '"example"'],
   },
   interview: {
     title: 'ИНТЕРВЬЮ / беседа',
     full: [
-      '"ideas": ["основная идея или позиция собеседника"]',
+      '"ideas": ["основная идея или позиция собеседника, ключевое — **жирным**"]',
       '"quotes": [{ "text": "дословная яркая цитата (Имя: …, если говорящий известен)", "timestamp": 340 }]',
-      '"conclusions": ["вывод, который можно сделать из разговора"]',
+      '"conclusions": ["вывод из разговора, ключевое — **жирным**"]',
+      TOPICS,
       TIMECODES,
-      '"shortResume": "кто беседует и о чём — 2–3 предложения"',
+      '"shortResume": "кто беседует и о чём — 1–2 коротких абзаца"',
     ],
-    part: ['"ideas": ["основная идея этой части"]', '"quotes": [{ "text": "дословная цитата", "timestamp": 340 }]', TIMECODES, '"shortResume": "о чём эта часть — 2 предложения"'],
+    part: [PART_TOPIC, '"ideas": ["основная идея этой части, ключевое — **жирным**"]', '"quotes": [{ "text": "дословная цитата", "timestamp": 340 }]', TIMECODES, PART_RESUME],
     rules: 'ideas — 5–10 основных идей и позиций. quotes — 3–8 самых ярких дословных цитат. conclusions — 3–6 выводов: что из этого следует, что важно запомнить.',
     reduce: ['"ideas"', '"conclusions"', '"shortResume"'],
   },
   entertainment: {
     title: 'РАЗВЛЕКАТЕЛЬНОЕ видео (влог, шоу, обзор, юмор)',
-    full: ['"shortResume": "краткая суть видео — 2–4 предложения живым языком"', TIMECODES],
-    part: ['"shortResume": "суть этой части — 1–2 предложения"', TIMECODES],
+    full: ['"shortResume": "краткая суть видео — 1–2 коротких абзаца живым языком"', TIMECODES],
+    part: [PART_TOPIC, '"shortResume": "суть этой части — 1–2 предложения"', TIMECODES],
     rules: 'Только краткая суть и таймкоды, без лишнего.',
     reduce: ['"shortResume"'],
   },
   movie: {
     title: 'ФИЛЬМ / сериал / художественное видео',
     full: [
-      '"ideas": ["мысль или идея фильма"]',
-      '"shortResume": "о чём фильм: завязка и сюжет — 3–5 предложений"',
+      '"ideas": ["мысль или идея фильма, ключевое — **жирным**"]',
+      '"shortResume": "о чём фильм: завязка и сюжет — 2–3 коротких абзаца"',
       '"characters": [{ "name": "имя героя", "role": "кто он и его роль в сюжете" }]',
       TIMECODES,
       '"rating": { "score": 7.5, "comment": "оценка ИИ по 10-балльной шкале и почему" }',
     ],
-    part: ['"ideas": ["мысль или идея этой части"]', '"shortResume": "что происходит в этой части"', '"characters": [{ "name": "имя", "role": "роль" }]', TIMECODES],
+    part: [PART_TOPIC, '"ideas": ["мысль или идея этой части"]', '"shortResume": "что происходит в этой части, 2–3 предложения"', '"characters": [{ "name": "имя", "role": "роль" }]', TIMECODES],
     rules: 'ideas — 3–7 мыслей, тем и идей фильма. characters — главные и важные второстепенные герои по именам из диалогов. rating — честная оценка сюжета, диалогов и идей.',
     reduce: ['"ideas"', '"shortResume"', '"characters"', '"rating"'],
   },
@@ -136,7 +154,7 @@ function jsonFormat(fields: string[]): string {
 }
 
 function baseSystem(language: string, videoType: VideoTypeId): string {
-  return `Ты — эксперт по конспектам видео. Пиши на ${languageName(language)} языке, даже если транскрипт на другом. Опирайся только на транскрипт, не выдумывай события. Транскрипт может содержать ошибки автосубтитров — исправляй очевидные опечатки по смыслу. Это ${SPECS[videoType].title}.`;
+  return `Ты — эксперт по конспектам видео. Пиши на ${languageName(language)} языке, даже если транскрипт на другом. Опирайся только на транскрипт, не выдумывай события. Транскрипт может содержать ошибки автосубтитров — исправляй очевидные опечатки по смыслу. Это ${SPECS[videoType].title}.\n${ADS_RULE}\n${READABILITY_RULE}`;
 }
 
 export interface SummaryPromptInput {
@@ -151,7 +169,9 @@ export interface SummaryPromptInput {
 export function buildSummaryPrompt(input: SummaryPromptInput): ChatPrompt {
   const spec = SPECS[input.videoType];
   const isPart = Boolean(input.part && input.part.total > 1);
-  const system = `${baseSystem(input.language, input.videoType)}\n${spec.rules}\n${TIMECODES_RULE}\n\n${jsonFormat(isPart ? spec.part : spec.full)}`;
+  const fields = isPart ? spec.part : spec.full;
+  const topicsRule = fields.includes(TOPICS) ? `\n${TOPICS_RULE}` : '';
+  const system = `${baseSystem(input.language, input.videoType)}\n${spec.rules}${topicsRule}\n${TIMECODES_RULE}\n\n${jsonFormat(fields)}`;
 
   const header: string[] = [];
   if (input.title) header.push(`Название видео: ${input.title}`);
@@ -167,13 +187,28 @@ export function buildSummaryPrompt(input: SummaryPromptInput): ChatPrompt {
   return { system, user };
 }
 
-/** Объединение длинного видео: модели отдаём только краткое содержание частей (компактно). */
-export function buildMergePrompt(partials: RawSummary[], videoType: VideoTypeId, language: string, title?: string): ChatPrompt {
+/**
+ * Объединение длинного видео: модели отдаём только краткое содержание частей (компактно).
+ * final=false — промежуточный шаг (группа частей): только идеи и краткое содержание.
+ */
+export function buildMergePrompt(
+  partials: RawSummary[],
+  videoType: VideoTypeId,
+  language: string,
+  title?: string,
+  options: { final?: boolean } = {},
+): ChatPrompt {
   const spec = SPECS[videoType];
-  const fields = spec.full.filter((f) => spec.reduce.some((key) => f.startsWith(key)));
-  const system = `${baseSystem(language, videoType)} Тебе дали краткие конспекты последовательных частей одного видео. Составь итог по всему видео целиком, убери повторы.\n${spec.rules}\n\n${jsonFormat(fields)}`;
+  const final = options.final ?? true;
+  const fields = final
+    ? spec.full.filter((f) => spec.reduce.some((key) => f.startsWith(key)))
+    : spec.part.filter((f) => f.startsWith('"ideas"') || f.startsWith('"shortResume"') || f.startsWith('"characters"'));
+  const task = final
+    ? 'Тебе дали краткие конспекты последовательных частей одного видео. Составь итог по всему видео целиком, убери повторы.'
+    : 'Тебе дали краткие конспекты нескольких последовательных частей длинного видео. Сожми их в один конспект этого отрезка, убери повторы.';
+  const system = `${baseSystem(language, videoType)} ${task}\n${spec.rules}\n\n${jsonFormat(fields)}`;
   const compact = partials.map((p, i) => {
-    const lines = [`Часть ${i + 1}: ${p.shortResume}`];
+    const lines = [`Часть ${i + 1}${p.topics[0] ? ` (${p.topics[0].title})` : ''}: ${p.shortResume}`];
     if (p.ideas.length) lines.push(`Идеи: ${p.ideas.join('; ')}`);
     if (p.characters.length) lines.push(`Герои: ${p.characters.map((c) => `${c.name} — ${c.role}`).join('; ')}`);
     return lines.join('\n');

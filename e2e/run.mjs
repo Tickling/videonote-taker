@@ -27,11 +27,16 @@ const check = (name, ok, extra = '') => {
 // ---------- поддельный Groq (OpenAI-совместимый) ----------
 const SUMMARY = {
   ideas: [
-    'Переменная — имя, ссылающееся на значение; тип определяется автоматически',
-    'Отступы — часть синтаксиса Python',
-    'Хорошая функция делает одну вещь и имеет понятное имя',
+    '**Переменная** — имя, ссылающееся на значение; тип определяется автоматически',
+    '**Отступы** — часть синтаксиса Python',
+    'Хорошая функция делает **одну вещь** и имеет понятное имя',
   ],
-  shortResume: 'Вводный урок по Python: переменные, типы данных, списки, условия, циклы и функции. Главная мысль — пишите понятный код, ведь его читают чаще, чем пишут.',
+  shortResume: 'Вводный урок по Python: **переменные, типы данных, списки**, условия, циклы и функции.\n\nГлавная мысль — **пишите понятный код**, ведь его читают чаще, чем пишут.',
+  topics: [
+    { title: 'Переменные и типы данных', timestamp: 3.5, text: 'Переменная — **имя для значения**. Тип Python определяет сам: **int, float, str, bool**.' },
+    { title: 'Списки, условия и циклы', timestamp: 24.5, text: 'Индексы списков **начинаются с нуля**. Блоки кода задаются **отступами**.' },
+    { title: 'Функции', timestamp: 42, text: 'Хорошая функция **делает одну вещь** и называется понятно.' },
+  ],
   timecodes: [
     { text: 'Переменные', timestamp: 3.5 },
     { text: 'Типы данных: int, float, str, bool', timestamp: 14 },
@@ -72,6 +77,11 @@ const llm = createServer((req, res) => {
       if (model !== 'openai/gpt-oss-20b') {
         res.statusCode = 404;
         return res.end(JSON.stringify({ error: { message: `The model \`${model}\` does not exist or you do not have access to it.`, type: 'invalid_request_error', code: 'model_not_found' } }));
+      }
+      // Автоопределение типа: отдельный маленький запрос до конспекта
+      if (body.includes('определяешь жанр видео')) {
+        llmCalls.push({ path: 'detect-type', auth: null });
+        return res.end(JSON.stringify({ id: 'd', object: 'chat.completion', created: 0, model, choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: '{"type":"educational","reason":"урок программирования"}' } }] }));
       }
       const isInterview = body.includes('ИНТЕРВЬЮ');
       return res.end(JSON.stringify({ id: 'c', object: 'chat.completion', created: 0, model: 'llama-3.3-70b-versatile', choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify(isInterview ? INTERVIEW : SUMMARY) } }] }));
@@ -277,6 +287,15 @@ check('конспект создан (субтитры YouTube из браузе
 const triedModels = llmCalls.filter((c) => c.path === 'model').map((c) => c.auth);
 check('отключённая модель Groq → автоматически выбрана доступная', triedModels[0] === 'openai/gpt-oss-120b' && triedModels.includes('openai/gpt-oss-20b'), [...new Set(triedModels)].join(' → '));
 await page.screenshot({ path: join(out, '3-sidebar-summary.png') });
+check(
+  'тип видео определён автоматически («Авто» по умолчанию)',
+  llmCalls.some((c) => c.path === 'detect-type') && (await sidebar.getByText(/определён автоматически/).count()) > 0,
+);
+check(
+  'читаемый конспект: «Подробно по темам» и главное жирным',
+  (await sidebar.getByText('Подробно по темам', { exact: true }).count()) === 1 && (await sidebar.locator('section strong').count()) >= 5,
+  `жирных фрагментов: ${await sidebar.locator('section strong').count()}`,
+);
 
 // Клик по таймкоду перематывает видео
 await sidebar.getByRole('link', { name: '00:42' }).first().click();
@@ -313,6 +332,7 @@ const zip = await JSZip.loadAsync(readFileSync(docxPath));
 const xml = await zip.file('word/document.xml').async('string');
 // одинаковые кадры Word хранит одним файлом — считаем вставленные картинки в тексте
 const media = (xml.match(/<w:drawing>/g) ?? []).length;
+check('экспорт Word: темы, жирное главное, отметка автоопределения', xml.includes('Подробно по темам') && xml.includes('определён автоматически') && /<w:b\/>[\s\S]{0,200}пишите понятный код/.test(xml));
 check('экспорт Word: разделы обучающего видео, скриншоты, без транскрипта', xml.includes('Основы Python') && xml.includes('Помощь от ИИ: пример') && !xml.includes('Начнём с переменных') && media === 2 && docxName === 'Основы Python за 10 минут.docx', `${docxName}, картинок: ${media}`);
 copyFileSync(docxPath, join(out, 'example.docx'));
 const { path: mdPath, name: mdName } = await nextDownload(() => sidebar.getByRole('button', { name: 'Markdown' }).click());

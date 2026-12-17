@@ -97,7 +97,7 @@ describe('ProcessVideoJobUseCase', () => {
 
   it('adds the summary when requested', async () => {
     const summarizer: ISummarizer = {
-      summarize: vi.fn(async () => ({ ...emptySummary(), markdown: '# M', shortResume: 'S', videoType: 'educational' as const, provider: 'groq' as const })),
+      summarize: vi.fn(async () => ({ ...emptySummary(), markdown: '# M', shortResume: 'S', videoType: 'educational' as const, autoDetected: false, provider: 'groq' as const })),
     };
     const { d } = deps({ summarizer });
     const result = await new ProcessVideoJobUseCase(d).execute(job({ generateSummary: true }), NO_KEYS, vi.fn());

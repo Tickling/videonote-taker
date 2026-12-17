@@ -31,6 +31,8 @@ export interface Summary {
   furtherReading?: ReadingItem[];
   example?: string;
   videoType: VideoType;
+  /** Тип выбран автоматически (пользователь указал «Авто») */
+  autoDetected?: boolean;
   provider: SummaryProvider; // какой LLM использовался
   createdAt?: Date;
 }

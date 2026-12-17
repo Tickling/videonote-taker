@@ -1,7 +1,7 @@
 import type { VideoNote } from '@domain/entities/VideoNote';
 import type { IMarkdownExporter } from '@domain/ports/IDocumentExporter';
 import { Timestamp } from '@domain/valueObjects/Timestamp';
-import { PLATFORM_LABELS, SUMMARY_PROVIDER_LABELS, TRANSCRIPT_SOURCE_LABELS, VIDEO_TYPE_LABELS } from './labels';
+import { PLATFORM_LABELS, SUMMARY_PROVIDER_LABELS, TRANSCRIPT_SOURCE_LABELS, videoTypeText } from './labels';
 import { summarySections, type SummarySection } from './summaryView';
 
 /** Заменяет [ММ:СС] в тексте на ссылки на момент видео. */
@@ -18,13 +18,12 @@ export function linkTimecodes(text: string, note: VideoNote): string {
 export class MarkdownExporter implements IMarkdownExporter {
   exportToMarkdown(note: VideoNote): string {
     const link = (t: Timestamp): string => `[${t.format()}](${note.videoUrl.getTimestampUrl(t)})`;
-    const type = VIDEO_TYPE_LABELS[note.videoType];
     const out: string[] = [
       `# ${note.title}`,
       '',
       `- **Видео:** ${note.videoUrl.getCanonicalUrl()}`,
       `- **Платформа:** ${PLATFORM_LABELS[note.platform]}`,
-      `- **Тип:** ${type.emoji} ${type.label}`,
+      `- **Тип:** ${videoTypeText(note)}`,
       `- **Дата:** ${note.updatedAt.toLocaleString('ru-RU')}`,
       `- **Транскрипт:** ${TRANSCRIPT_SOURCE_LABELS[note.transcript.source]}`,
     ];

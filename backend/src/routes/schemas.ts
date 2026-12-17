@@ -7,7 +7,7 @@ export const TranscribeByUrlBody = z.object({
     message: 'Поддерживаются только ссылки YouTube, Rutube и VK Видео',
   }),
   language: z.string().min(2).max(10).default('ru'),
-  videoType: z.enum(['educational', 'interview', 'entertainment', 'movie']).default('educational'),
+  videoType: z.enum(['auto', 'educational', 'interview', 'entertainment', 'movie']).default('educational'),
   generateSummary: z.boolean().default(false),
   transcriptionMode: z.enum(['auto', 'subtitles', 'whisper', 'local_whisper']).default('auto'),
 });

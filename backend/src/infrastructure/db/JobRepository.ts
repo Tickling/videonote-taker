@@ -1,6 +1,6 @@
 import { eq, inArray, lt } from 'drizzle-orm';
 import type { IJobRepository } from '../../domain/ports.js';
-import type { Job, JobResult, TranscriptionMode, VideoTypeId } from '../../domain/types.js';
+import type { Job, JobResult, TranscriptionMode, VideoTypeChoice } from '../../domain/types.js';
 import type { Db } from './client.js';
 import { jobs, type JobRow } from './schema.js';
 
@@ -27,7 +27,7 @@ function fromRow(row: JobRow): Job {
     id: row.id,
     videoUrl: row.videoUrl,
     language: row.language,
-    videoType: row.videoType as VideoTypeId,
+    videoType: row.videoType as VideoTypeChoice,
     mode: row.mode as TranscriptionMode,
     generateSummary: row.generateSummary,
     status: row.status,
