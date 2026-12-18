@@ -46,6 +46,7 @@ export function createBackgroundContainer() {
     logger,
     settings,
     notes,
+    backend,
     transcribeVideo: new TranscribeVideoUseCase(chain, notes, logger.child('transcribe')),
     generateSummary: new GenerateSummaryUseCase(summaryFactory, notes, logger.child('summary')),
     realtime: new RealtimeTranscriptionUseCase(chain, notes, logger.child('realtime')),

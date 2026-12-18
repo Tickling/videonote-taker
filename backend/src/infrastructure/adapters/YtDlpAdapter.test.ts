@@ -20,3 +20,12 @@ describe('chooseSubtitleTracks', () => {
     expect(chooseSubtitleTracks(info({ subtitles: { live_chat: [] } }), 'ru')).toEqual([]);
   });
 });
+
+describe('parseProgress', () => {
+  it('reads yt-dlp download percentages', async () => {
+    const { parseProgress } = await import('./YtDlpAdapter.js');
+    const seen: number[] = [];
+    parseProgress('[download]   3.4% of 51.20MiB at 2.00MiB/s ETA 00:25\n[download]  42.0% of 51.20MiB', (p) => seen.push(p));
+    expect(seen).toEqual([3.4, 42]);
+  });
+});

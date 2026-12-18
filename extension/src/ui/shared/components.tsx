@@ -21,7 +21,9 @@ export function Button({
   title,
   type = 'button',
   size = 'md',
+  'data-testid': testId,
 }: {
+  'data-testid'?: string;
   children: ReactNode;
   onClick?: () => void;
   variant?: ButtonVariant;
@@ -41,6 +43,7 @@ export function Button({
     <button
       type={type}
       title={title}
+      data-testid={testId}
       onClick={onClick}
       disabled={disabled}
       className={cx(

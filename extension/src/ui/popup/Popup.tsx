@@ -10,8 +10,8 @@ import { PLATFORM_LABELS, VIDEO_TYPE_LABELS } from '@infrastructure/exporters/la
 import { sendToBackground, type RealtimeState } from '@infrastructure/messaging/messages';
 import { startCreateNote, startSummary } from '../shared/actions';
 import { Button, cx, GroqOnboarding, Header } from '../shared/components';
-import { CreateNoteForm, TaskStatus, transcriptHints } from '../shared/CreateNoteForm';
-import { useContainer, useNote, useNotesList, useRealtime, useSettings, useTask } from '../shared/hooks';
+import { CreateNoteForm, PodcastStatus, TaskStatus, transcriptHints } from '../shared/CreateNoteForm';
+import { useContainer, useNote, useNotesList, usePodcast, useRealtime, useSettings, useTask } from '../shared/hooks';
 import { BriefPanel, ExportBar, NoteMeta, NoteView, type NoteTab } from '../shared/NoteView';
 
 type Screen = 'new' | 'history';
@@ -96,6 +96,7 @@ function NewNoteScreen() {
   const noteId = videoUrl?.getKey() ?? null;
   const { note } = useNote(noteId);
   const task = useTask(noteId);
+  const podcast = usePodcast(noteId);
   const realtimeState: RealtimeState | null = useRealtime(activeTabId);
   const isActiveTabVideo = activeTabId !== null && videoUrl !== null;
 
@@ -106,6 +107,18 @@ function NewNoteScreen() {
     if (!videoUrl) return;
     setStartError(null);
     startCreateNote({ url: videoUrl.value, language: lang, videoType: vt, ...(title ? { title } : {}) }).catch((e: unknown) => setStartError(errorPayload(e)));
+  };
+  const createPodcast = (): void => {
+    if (!videoUrl) return;
+    setStartError(null);
+    sendToBackground({ type: 'create-podcast', url: videoUrl.value, ...(title ? { title } : {}), ...(isActiveTabVideo && activeTabId !== null ? { tabId: activeTabId } : {}) }).catch(
+      (e: unknown) => setStartError(errorPayload(e)),
+    );
+  };
+  const recordPodcast = (): void => {
+    if (!videoUrl || activeTabId === null) return;
+    setStartError(null);
+    sendToBackground({ type: 'podcast-record-start', tabId: activeTabId, url: videoUrl.value, ...(title ? { title } : {}) }).catch((e: unknown) => setStartError(errorPayload(e)));
   };
   const regenerate = (type: VideoType): void => {
     if (!note) return;
@@ -165,6 +178,8 @@ function NewNoteScreen() {
           {...transcriptHints(note)}
           compact
           statusOutside
+          mainActions={settings.mainActions}
+          podcast={{ state: podcast, onCreate: createPodcast }}
           videoType={vt}
           onVideoTypeChange={setVideoType}
           language={lang}
@@ -199,6 +214,19 @@ function NewNoteScreen() {
       <div className="shrink-0 border-t border-slate-200 bg-white">
         <div className="max-h-48 overflow-y-auto bg-orange-50/50 px-4 py-2.5 empty:hidden">
           <TaskStatus task={task} startError={startError} onRetry={create} />
+          {podcast && (
+            <div className={cx(task && (task.status === 'running' || task.error || task.warning || task.notice) ? 'mt-2' : '')}>
+              <PodcastStatus
+                state={podcast}
+                onRetry={podcast.method === 'recording' ? recordPodcast : createPodcast}
+                {...(isActiveTabVideo ? { onRecord: recordPodcast } : {})}
+                onStop={() => {
+                  if (podcast.tabId !== undefined) void sendToBackground({ type: 'podcast-record-stop', tabId: podcast.tabId });
+                }}
+                onDownloadAgain={() => void sendToBackground({ type: 'podcast-download-again', noteId: podcast.noteId })}
+              />
+            </div>
+          )}
         </div>
         {hasContent && note && sections.length > 0 && (
           <div className={cx('grid gap-1.5 border-t border-slate-100 px-4 py-2', sections.length === 1 ? 'grid-cols-1' : sections.length === 2 ? 'grid-cols-2' : 'grid-cols-3')} data-testid="note-sections">

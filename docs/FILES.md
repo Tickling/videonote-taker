@@ -114,11 +114,12 @@
 | `background/background.ts` | Service worker: принимает команды от окон, открывает настройки и инструкции, скачивание файлов |
 | `background/taskRunner.ts` | Фоновые задачи «транскрипт + конспект»: прогресс и сообщения пишутся в storage, окно может быть закрыто |
 | `background/realtime.ts` | Запись звука вкладки в реальном времени |
+| `background/podcast.ts` | Подкаст: скачивание MP3 через сервер или запись звука вкладки, сохранение в «Загрузки» |
 | `content/content.ts` | Кнопка и боковая панель на странице видео, скриншоты |
 | `content/youtubeCaptions.ts`, `content/youtubeMainWorld.ts` | Получение субтитров изнутри страницы YouTube |
 | `content/videoDetector.ts` | Поиск главного видео на странице |
 | `content/chunkedRecorder.ts` | Нарезка звука на фрагменты |
-| `offscreen/offscreen.ts` | Держит аудиопоток вкладки для записи |
+| `offscreen/offscreen.ts` | Держит аудиопоток вкладки: фрагменты для real-time и целая запись для подкаста |
 
 ### `ui/` — экраны
 
@@ -148,6 +149,8 @@
 | `src/routes/transcribe.ts`, `health.ts`, `schemas.ts` | API: задачи по ссылке, real-time фрагменты, проверка работы, схемы запросов |
 | `src/application/ProcessVideoJobUseCase.ts` | Задача «по ссылке»: субтитры или аудио → Whisper → конспект |
 | `src/application/TranscribeChunkUseCase.ts` | Один аудиофрагмент real-time → фразы |
+| `src/application/PodcastService.ts` | Задачи подкаста: вся аудиодорожка в MP3, хранение файла час |
+| `src/routes/podcast.ts` | API подкаста: создать, статус, скачать файл |
 | `src/domain/*.ts` | Типы, интерфейсы, ошибки сервера |
 | `src/infrastructure/adapters/YtDlpAdapter.ts` | Скачивание через yt-dlp (с поддержкой прокси) |
 | `src/infrastructure/adapters/SubtitlesExtractorAdapter.ts`, `subtitleParser.ts` | Субтитры и их чистка от повторов |

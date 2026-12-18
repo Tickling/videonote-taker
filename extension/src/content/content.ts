@@ -201,6 +201,19 @@ chrome.runtime.onMessage.addListener((message: ContentCommand, _sender, sendResp
     case 'extract-youtube-captions':
       void extractYouTubeCaptions(message.videoId, message.language).then(sendResponse);
       return true; // ответ асинхронный
+    case 'podcast-play-from-start': {
+      // Подкаст без сервера: проигрываем видео с начала, по окончании запись остановится сама
+      const video = findMainVideo();
+      if (!video) {
+        sendResponse(false);
+        return false;
+      }
+      video.currentTime = 0;
+      void video.play().catch(() => undefined);
+      video.addEventListener('ended', () => void chrome.runtime.sendMessage({ type: 'podcast-video-ended' }), { once: true });
+      sendResponse(true);
+      return false;
+    }
     case 'stop-element-recording':
       elementRecorder?.stop();
       elementRecorder = null;

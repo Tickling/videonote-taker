@@ -11,12 +11,14 @@ import {
 } from '@infrastructure/messaging/messages';
 import { injectContentScripts } from '@infrastructure/messaging/injectContentScripts';
 import { RealtimeController } from './realtime';
+import { PodcastRunner } from './podcast';
 import { TaskRunner, toErrorPayload } from './taskRunner';
 
 const container = createBackgroundContainer();
 const log = container.logger;
 const tasks = new TaskRunner(container);
 const realtime = new RealtimeController(container);
+const podcasts = new PodcastRunner(container.backend, log.child('podcast'));
 
 const GUIDES: Record<GuideName, string> = {
   groq: 'guides/groq-guide.pdf',
@@ -38,7 +40,7 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   // Задачи, прерванные перезапуском service worker, помечаем как прерванные
   const all = await chrome.storage.local.get(null);
   for (const [key, value] of Object.entries(all)) {
-    if (key.startsWith(STORAGE_KEYS.taskPrefix) || key.startsWith(STORAGE_KEYS.realtimePrefix)) {
+    if (key.startsWith(STORAGE_KEYS.taskPrefix) || key.startsWith(STORAGE_KEYS.realtimePrefix) || key.startsWith(STORAGE_KEYS.podcastPrefix)) {
       await chrome.storage.local.remove(key);
       log.debug('cleared stale state', { key, value: typeof value });
     }
@@ -65,6 +67,16 @@ async function handle(message: BackgroundRequest, sender: chrome.runtime.Message
     case 'open-guide':
       await chrome.tabs.create({ url: chrome.runtime.getURL(GUIDES[message.guide]) });
       return null;
+    case 'create-podcast':
+      return { noteId: await podcasts.create(message) };
+    case 'podcast-record-start':
+      return { noteId: await podcasts.startRecording(message) };
+    case 'podcast-record-stop':
+      await podcasts.stopRecording(message.tabId);
+      return null;
+    case 'podcast-download-again':
+      await podcasts.downloadAgain(message.noteId);
+      return null;
     case 'open-settings':
       await rememberReturnTab();
       await chrome.runtime.openOptionsPage();
@@ -81,12 +93,15 @@ function isBackgroundRequest(message: unknown): message is BackgroundRequest {
 function isOffscreenEvent(message: unknown): message is OffscreenEvent {
   if (typeof message !== 'object' || message === null || !('type' in message)) return false;
   const type = (message as { type: unknown }).type;
-  return type === 'realtime-chunk' || type === 'realtime-chunk-start' || type === 'realtime-error';
+  return ['realtime-chunk', 'realtime-chunk-start', 'realtime-error', 'podcast-recorded', 'podcast-record-error', 'podcast-video-ended'].includes(type as string);
 }
 
 chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
   if (isOffscreenEvent(message)) {
-    if (message.type === 'realtime-chunk') realtime.onChunk(message);
+    if (message.type === 'podcast-recorded') void podcasts.onRecorded(message);
+    else if (message.type === 'podcast-record-error') void podcasts.onRecordError(message);
+    else if (message.type === 'podcast-video-ended') void podcasts.onVideoEnded(sender.tab?.id);
+    else if (message.type === 'realtime-chunk') realtime.onChunk(message);
     else if (message.type === 'realtime-chunk-start') void realtime.onChunkStart(message.tabId, message.seq);
     else void realtime.onError(message.tabId, message.message);
     return false;

@@ -52,6 +52,7 @@ if (args.includes('--write-auto-subs') || args.includes('--write-subs')) {
 }
 if (args.includes('-x')) {
   const template = arg('-o');
+  if (args.includes('--newline')) for (const p of [10.5, 55, 100]) console.log(`[download]  ${p}% of 3.20MiB at 1.00MiB/s ETA 00:01`);
   copyFileSync(process.env.FAKE_AUDIO_FILE, template.replace('%(ext)s', 'mp3'));
   process.exit(0);
 }

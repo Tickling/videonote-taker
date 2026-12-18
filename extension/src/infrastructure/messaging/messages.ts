@@ -37,7 +37,30 @@ export type BackgroundRequest =
   | { type: 'realtime-stop'; tabId: number }
   | { type: 'open-guide'; guide: GuideName }
   | { type: 'open-settings' }
-  | { type: 'download'; dataUrl: string; filename: string };
+  | { type: 'download'; dataUrl: string; filename: string }
+  | { type: 'create-podcast'; url: string; title?: string; tabId?: number }
+  | { type: 'podcast-record-start'; tabId: number; url: string; title?: string }
+  | { type: 'podcast-record-stop'; tabId: number }
+  | { type: 'podcast-download-again'; noteId: string };
+
+/** Подкаст — вся аудиодорожка видео одним файлом (ключ podcast:<noteId>). */
+export interface PodcastState {
+  noteId: string;
+  status: 'running' | 'recording' | 'completed' | 'failed';
+  /** server — быстро через локальный сервер (MP3); recording — запись звука вкладки в реальном времени */
+  method: 'server' | 'recording';
+  progress: number;
+  stage: string;
+  etaSeconds?: number;
+  fileName?: string;
+  downloadId?: number;
+  serverJobId?: string;
+  tabId?: number;
+  /** Можно предложить запись звука вкладки (сервер недоступен) */
+  canRecord?: boolean;
+  error?: { code: string; message: string };
+  updatedAt: number;
+}
 
 export type GuideName = 'groq' | 'openai' | 'local-whisper';
 
@@ -55,12 +78,17 @@ export type AudioChunkMessage = {
 export type OffscreenEvent =
   | AudioChunkMessage
   | { type: 'realtime-chunk-start'; tabId: number; seq: number }
-  | { type: 'realtime-error'; tabId: number; message: string };
+  | { type: 'realtime-error'; tabId: number; message: string }
+  | { type: 'podcast-recorded'; tabId: number; noteId: string; url: string; fileName: string; size: number }
+  | { type: 'podcast-record-error'; tabId: number; noteId: string; message: string }
+  | { type: 'podcast-video-ended' };
 
 /** Команды для offscreen-документа. */
 export type OffscreenCommand =
   | { target: 'offscreen'; type: 'start-recording'; tabId: number; streamId: string; chunkSeconds: number }
-  | { target: 'offscreen'; type: 'stop-recording'; tabId: number };
+  | { target: 'offscreen'; type: 'stop-recording'; tabId: number }
+  | { target: 'offscreen'; type: 'start-full-recording'; tabId: number; streamId: string; noteId: string; fileName: string }
+  | { target: 'offscreen'; type: 'stop-full-recording'; tabId: number };
 
 /** Команды для content script вкладки. */
 export type ContentCommand =
@@ -69,7 +97,8 @@ export type ContentCommand =
   | { type: 'get-video-state' }
   | { type: 'start-element-recording'; chunkSeconds: number }
   | { type: 'stop-element-recording' }
-  | { type: 'extract-youtube-captions'; videoId: string; language: string };
+  | { type: 'extract-youtube-captions'; videoId: string; language: string }
+  | { type: 'podcast-play-from-start' };
 
 export interface VideoState {
   url: string;
@@ -87,6 +116,7 @@ export const STORAGE_KEYS = {
   notePrefix: 'note:',
   taskPrefix: 'task:',
   realtimePrefix: 'realtime:',
+  podcastPrefix: 'podcast:',
 } as const;
 
 export function noteKey(id: string): string {
@@ -94,6 +124,9 @@ export function noteKey(id: string): string {
 }
 export function taskKey(noteId: string): string {
   return `${STORAGE_KEYS.taskPrefix}${noteId}`;
+}
+export function podcastKey(noteId: string): string {
+  return `${STORAGE_KEYS.podcastPrefix}${noteId}`;
 }
 export function realtimeKey(tabId: number): string {
   return `${STORAGE_KEYS.realtimePrefix}${tabId}`;

@@ -43,6 +43,14 @@ export function chooseSubtitleTracks(info: VideoInfo, language: string): Subtitl
   return tracks;
 }
 
+/** «[download]  42.3% of 51.20MiB …» → 42.3 */
+export function parseProgress(text: string, onProgress: (percent: number) => void): void {
+  for (const match of text.matchAll(/\[download\]\s+([\d.]+)%/g)) {
+    const value = Number(match[1]);
+    if (Number.isFinite(value)) onProgress(Math.min(100, value));
+  }
+}
+
 function classify(error: unknown, action: string): AppError {
   if (error instanceof CommandError) {
     if (error.notFound) {
@@ -155,6 +163,25 @@ export class YtDlpAdapter implements IVideoInfoProvider, IAudioDownloader {
     return join(workDir, file);
   }
 
+  /**
+   * Подкаст: вся аудиодорожка в MP3 хорошего качества (~130 кбит/с, VBR).
+   * onProgress — процент скачивания по выводу yt-dlp.
+   */
+  async downloadPodcast(url: string, workDir: string, onProgress?: (percent: number) => void): Promise<string> {
+    try {
+      await this.run(
+        ['-f', 'bestaudio/best', '-x', '--audio-format', 'mp3', '--audio-quality', '5', '--newline', '-o', join(workDir, 'podcast.%(ext)s'), url],
+        3 * 60 * 60 * 1000,
+        { progress: true, ...(onProgress ? { onOutput: (text: string) => parseProgress(text, onProgress) } : {}) },
+      );
+    } catch (error) {
+      throw classify(error, 'скачать аудио');
+    }
+    const file = (await readdir(workDir)).find((f) => f.startsWith('podcast.'));
+    if (!file) throw new TranscriptionError('yt-dlp не сохранил аудиофайл');
+    return join(workDir, file);
+  }
+
   async version(): Promise<string | null> {
     try {
       return (await runCommand(this.config.bin, ['--version'], { timeoutMs: 15_000 })).stdout.trim();
@@ -163,8 +190,8 @@ export class YtDlpAdapter implements IVideoInfoProvider, IAudioDownloader {
     }
   }
 
-  private async baseArgs(): Promise<string[]> {
-    const args = ['--no-playlist', '--no-warnings', '--no-progress', '--retries', '2', '--extractor-retries', '1', '--socket-timeout', '20'];
+  private async baseArgs(progress = false): Promise<string[]> {
+    const args = ['--no-playlist', '--no-warnings', ...(progress ? [] : ['--no-progress']), '--retries', '2', '--extractor-retries', '1', '--socket-timeout', '20'];
     if (this.config.proxy) args.push('--proxy', this.config.proxy);
     if (this.config.ffmpegPath) args.push('--ffmpeg-location', this.config.ffmpegPath);
     if (this.config.useNodeJsRuntime && (await this.supportsJsRuntimes())) args.push('--js-runtimes', `node:${process.execPath}`);
@@ -178,11 +205,11 @@ export class YtDlpAdapter implements IVideoInfoProvider, IAudioDownloader {
     return this.jsRuntimeSupported;
   }
 
-  private async run(args: string[], timeoutMs: number): Promise<{ stdout: string; stderr: string }> {
-    const fullArgs = [...(await this.baseArgs()), ...args];
+  private async run(args: string[], timeoutMs: number, options: { progress?: boolean; onOutput?: (text: string) => void } = {}): Promise<{ stdout: string; stderr: string }> {
+    const fullArgs = [...(await this.baseArgs(options.progress)), ...args];
     const started = Date.now();
     this.logger.debug({ args: fullArgs }, 'yt-dlp start');
-    const result = await runCommand(this.config.bin, fullArgs, { timeoutMs });
+    const result = await runCommand(this.config.bin, fullArgs, { timeoutMs, ...(options.onOutput ? { onOutput: options.onOutput } : {}) });
     this.logger.debug({ ms: Date.now() - started }, 'yt-dlp done');
     return result;
   }

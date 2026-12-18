@@ -2,7 +2,7 @@ import type { VideoNote } from '@domain/entities/VideoNote';
 import type { INoteRepository } from '@domain/ports/INoteRepository';
 import type { ISettingsRepository } from '@domain/ports/ISettingsRepository';
 import { SummaryProvider, TranscriptionProvider } from '@domain/valueObjects/Providers';
-import { DEFAULT_SETTINGS, normalizeApiKey, POPUP_TABS, type PopupTab, type UserSettings } from '@domain/valueObjects/UserSettings';
+import { DEFAULT_SETTINGS, normalizeApiKey, MAIN_ACTIONS, POPUP_TABS, type PopupTab, type UserSettings } from '@domain/valueObjects/UserSettings';
 import { isVideoType } from '@domain/valueObjects/VideoType';
 import { buildConfig } from '../config';
 import { noteKey, STORAGE_KEYS } from '../messaging/messages';
@@ -77,6 +77,7 @@ export function sanitizeSettings(raw: unknown, defaultBackendUrl: string = build
     extraApiKeys: stringRecord(r['extraApiKeys'], true),
     summaryModels: stringRecord(r['summaryModels'], false),
     popupTabs: popupTabs(r['popupTabs']),
+    mainActions: pickEnum(r['mainActions'], MAIN_ACTIONS, DEFAULT_SETTINGS.mainActions),
     defaultLanguage: typeof r['defaultLanguage'] === 'string' ? r['defaultLanguage'] : DEFAULT_SETTINGS.defaultLanguage,
     defaultVideoType: isVideoType(r['defaultVideoType']) ? r['defaultVideoType'] : DEFAULT_SETTINGS.defaultVideoType,
     backendUrl: typeof r['backendUrl'] === 'string' && r['backendUrl'] ? r['backendUrl'] : defaultBackendUrl,

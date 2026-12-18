@@ -270,6 +270,7 @@ check('настройки: после сохранения — «Вернуть�
   await how.getByText('Word, Markdown или «Копировать»').click();
   await how.getByText('Типы видео — что попадёт в конспект').click();
 }
+check('настройки: главные кнопки — конспект / подкаст / обе (по умолчанию конспект)', (await settings.getByTestId('main-actions').locator('input').count()) === 3 && (await settings.getByTestId('main-actions').locator('input').first().isChecked()));
 check('настройки: выбор, что показывать в окне расширения (по умолчанию всё)', (await settings.getByTestId('popup-tabs').locator('input:checked').count()) === 4);
 check('настройки: ключ Groq проверен и сохранён', llmCalls.some((c) => c.path.endsWith('/models') && c.auth === 'Bearer gsk_e2e_test_key'));
 await settings.screenshot({ path: join(out, '2-settings-saved.png'), fullPage: true });
@@ -488,6 +489,27 @@ check('popup: показывает готовый конспект по ссыл
 }
 const { name: popupDocx } = await nextDownload(() => popup.getByRole('button', { name: 'Word' }).click());
 check('popup: экспорт Word с правильным именем файла', popupDocx === 'Основы Python за 10 минут.docx', popupDocx);
+
+// Подкаст: по умолчанию кнопки нет; включаем «обе кнопки» и скачиваем аудиодорожку через сервер
+{
+  const hiddenByDefault = (await popup.getByTestId('create-podcast').count()) === 0;
+  await popup.evaluate(async () => {
+    const { settings } = await chrome.storage.local.get('settings');
+    await chrome.storage.local.set({ settings: { ...settings, mainActions: 'both' } });
+  });
+  await popup.getByTestId('create-podcast').waitFor();
+  const bothShown = (await popup.getByRole('button', { name: /Конспект$/ }).count()) >= 1;
+  const { name: podcastFile } = await nextDownload(() => popup.getByTestId('create-podcast').click());
+  await popup.getByText('Подкаст сохранён').waitFor({ timeout: 15000 });
+  await popup.screenshot({ path: join(out, '7c-popup-podcast.png') });
+  check('popup: «Создать подкаст» включается в настройках, по умолчанию только конспект', hiddenByDefault && bothShown);
+  check('popup: после готового подкаста кнопку можно нажать снова', await popup.getByTestId('create-podcast').isEnabled());
+  check('popup: подкаст — вся аудиодорожка в MP3 скачана с названием видео', podcastFile === 'Основы Python за 10 минут.mp3', podcastFile);
+  await popup.evaluate(async () => {
+    const { settings } = await chrome.storage.local.get('settings');
+    await chrome.storage.local.set({ settings: { ...settings, mainActions: 'summary' } });
+  });
+}
 
 await popup.getByRole('tab', { name: /История/ }).click();
 await popup.getByText('Основы Python за 10 минут').first().waitFor();

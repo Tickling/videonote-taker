@@ -4,7 +4,7 @@ import type { SettingsFieldError } from '@application/useCases/SaveSettingsUseCa
 import type { BackendHealth } from '@domain/ports/IBackendClient';
 import { SummaryProvider, TranscriptionProvider } from '@domain/valueObjects/Providers';
 import { LLM_CATALOG, providerInfo, providerLabel } from '@domain/valueObjects/LlmCatalog';
-import { POPUP_TABS, selectedModel, summaryApiKey, type PopupTab, type UserSettings } from '@domain/valueObjects/UserSettings';
+import { POPUP_TABS, selectedModel, summaryApiKey, type MainActions, type PopupTab, type UserSettings } from '@domain/valueObjects/UserSettings';
 import { buildConfig } from '@infrastructure/config';
 import { openGuide } from '../shared/actions';
 import { Button, cx, FreeBadge, LanguageSelect, Logo, VideoTypeSelector } from '../shared/components';
@@ -78,6 +78,12 @@ function GuideLink({ onClick, children }: { onClick: () => void; children: React
     </button>
   );
 }
+
+const MAIN_ACTION_OPTIONS: Array<{ id: MainActions; title: string; hint: string }> = [
+  { id: 'summary', title: '✨ Создать конспект', hint: 'по умолчанию' },
+  { id: 'podcast', title: '🎧 Создать подкаст', hint: 'только аудио: без нейросети, для любого типа видео' },
+  { id: 'both', title: '✨ + 🎧 Обе кнопки', hint: 'конспект и подкаст рядом' },
+];
 
 const POPUP_TAB_OPTIONS: Array<{ id: PopupTab; title: string; hint: string }> = [
   { id: 'brief', title: '💡 Кратко', hint: 'три главные мысли — прямо в окне' },
@@ -266,6 +272,26 @@ export function SettingsScreen() {
                 );
               })}
             </div>
+          </div>
+          <div>
+            <span className="mb-1 block text-sm font-medium text-slate-700">Главные кнопки в окне расширения</span>
+            <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" data-testid="main-actions">
+              {MAIN_ACTION_OPTIONS.map((o) => (
+                <label
+                  key={o.id}
+                  className={cx('flex cursor-pointer gap-2 rounded-lg border p-2 text-sm', draft.mainActions === o.id ? 'border-orange-400 bg-orange-50/60' : 'border-slate-200 hover:bg-slate-50')}
+                >
+                  <input type="radio" name="main-actions" checked={draft.mainActions === o.id} onChange={() => set('mainActions', o.id)} className="mt-0.5 accent-orange-500" />
+                  <span>
+                    <span className="block font-medium text-slate-800">{o.title}</span>
+                    <span className="block text-xs text-slate-500">{o.hint}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            <span className="mt-1.5 block text-xs text-slate-500">
+              🎧 Подкаст — вся аудиодорожка видео одним MP3-файлом в «Загрузки». Быстро — через сервер VideoNote; без сервера можно записать звук вкладки в реальном времени.
+            </span>
           </div>
           <div>
             <span className="mb-1 block text-sm font-medium text-slate-700">Тип видео по умолчанию</span>

@@ -3,6 +3,8 @@ import type { VideoNote } from '@domain/entities/VideoNote';
 import { DEFAULT_SETTINGS, type UserSettings } from '@domain/valueObjects/UserSettings';
 import { createUiContainer, type UiContainer } from '@infrastructure/container';
 import {
+  podcastKey,
+  type PodcastState,
   noteKey,
   realtimeKey,
   STORAGE_KEYS,
@@ -109,4 +111,25 @@ export function useNotesList(): { notes: VideoNote[]; reload: () => void } {
   useEffect(reload, [reload]);
   useStorageListener(useCallback((k) => k.startsWith(STORAGE_KEYS.notePrefix), []), reload);
   return useMemo(() => ({ notes: list, reload }), [list, reload]);
+}
+
+/** Состояние подкаста по заметке (ключ podcast:<noteId>). */
+export function usePodcast(noteId: string | null): PodcastState | null {
+  const [state, setState] = useState<PodcastState | null>(null);
+  const key = noteId ? podcastKey(noteId) : '';
+  const load = useCallback(() => {
+    if (!key) {
+      setState(null);
+      return;
+    }
+    void chrome.storage.local.get(key).then((data) => {
+      const value = data[key] as PodcastState | undefined;
+      if (value?.status === 'running' && Date.now() - value.updatedAt > STALE_TASK_MS) {
+        setState({ ...value, status: 'failed', error: { code: 'INTERRUPTED', message: 'Подкаст был прерван. Нажмите «Повторить».' } });
+      } else setState(value ?? null);
+    });
+  }, [key]);
+  useEffect(load, [load]);
+  useStorageListener(useCallback((k) => k === key, [key]), load);
+  return state;
 }

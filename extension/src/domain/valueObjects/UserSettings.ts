@@ -5,6 +5,10 @@ import { VideoType } from './VideoType';
 export type PopupTab = 'brief' | 'screenshots' | 'summary' | 'transcript';
 export const POPUP_TABS: readonly PopupTab[] = ['brief', 'summary', 'transcript', 'screenshots'];
 
+/** Какие главные кнопки показывать в окне расширения */
+export type MainActions = 'summary' | 'podcast' | 'both';
+export const MAIN_ACTIONS: readonly MainActions[] = ['summary', 'podcast', 'both'];
+
 export interface UserSettings {
   /** Чем транскрибировать, если автосубтитров нет. SUBTITLES = только субтитры. */
   transcriptionProvider: TranscriptionProvider;
@@ -17,6 +21,8 @@ export interface UserSettings {
   summaryModels: Partial<Record<SummaryProvider, string>>;
   /** Что показывать внизу окна расширения */
   popupTabs: PopupTab[];
+  /** «Создать конспект», «Создать подкаст» или обе кнопки */
+  mainActions: MainActions;
   defaultLanguage: string;
   defaultVideoType: VideoType;
   backendUrl: string;
@@ -32,6 +38,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   extraApiKeys: {},
   summaryModels: {},
   popupTabs: ['brief', 'summary', 'transcript', 'screenshots'],
+  mainActions: 'summary',
   defaultLanguage: 'ru',
   defaultVideoType: VideoType.AUTO,
   backendUrl: DEFAULT_BACKEND_URL,

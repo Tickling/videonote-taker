@@ -1,8 +1,9 @@
-import { Mic, Sparkles, Square } from 'lucide-react';
+import { FolderOpen, Headphones, Mic, Sparkles, Square } from 'lucide-react';
+import type { MainActions } from '@domain/valueObjects/UserSettings';
 import type { VideoType } from '@domain/valueObjects/VideoType';
 import type { VideoNote } from '@domain/entities/VideoNote';
 import { promptChars } from '@application/services/SummaryEstimate';
-import type { RealtimeState, TaskState } from '@infrastructure/messaging/messages';
+import type { PodcastState, RealtimeState, TaskState } from '@infrastructure/messaging/messages';
 import { Button, ErrorBanner, LanguageSelect, ProgressBar, VideoTypeSelector } from './components';
 import { ModelQuickSwitch } from './ModelQuickSwitch';
 
@@ -20,6 +21,9 @@ interface Props {
   compact?: boolean;
   /** Прогресс и ошибки показываются снаружи (в окне расширения — внизу, на виду) */
   statusOutside?: boolean;
+  /** Какие главные кнопки показывать: конспект, подкаст или обе */
+  mainActions?: MainActions;
+  podcast?: { state: PodcastState | null; onCreate: () => void };
   /** Длина транскрипта (символов) и видео — для оценки «что быстрее» */
   transcriptChars?: number;
   durationSec?: number;
@@ -35,16 +39,34 @@ export function transcriptHints(note: VideoNote | null): { transcriptChars?: num
 export function CreateNoteForm(p: Props) {
   const running = p.task?.status === 'running';
   const recording = p.realtime?.state?.status === 'recording';
+  const actions: MainActions = p.podcast ? (p.mainActions ?? 'summary') : 'summary';
+  const showSummary = actions !== 'podcast';
+  const podcastBusy = p.podcast?.state?.status === 'running' || p.podcast?.state?.status === 'recording';
+  const podcastButton = p.podcast && (
+    <Button
+      data-testid="create-podcast"
+      variant={actions === 'podcast' ? 'primary' : 'secondary'}
+      className="flex-1"
+      onClick={p.podcast.onCreate}
+      disabled={!p.canCreate || podcastBusy}
+      title="Вся аудиодорожка видео одним файлом — слушать как подкаст. Не зависит от типа видео и нейросети"
+    >
+      <Headphones size={16} /> {actions === 'both' ? 'Подкаст' : 'Создать подкаст'}
+    </Button>
+  );
   return (
     <div className="space-y-3">
-      <VideoTypeSelector value={p.videoType} onChange={p.onVideoTypeChange} {...(p.compact ? { compact: true } : {})} />
+      {showSummary && <VideoTypeSelector value={p.videoType} onChange={p.onVideoTypeChange} {...(p.compact ? { compact: true } : {})} />}
       <div className="flex gap-2">
-        <LanguageSelect value={p.language} onChange={p.onLanguageChange} className="w-32" />
-        <Button variant="primary" className="flex-1" onClick={p.onCreate} disabled={!p.canCreate || running}>
-          <Sparkles size={16} /> {p.hasNote ? 'Обновить конспект' : 'Создать конспект'}
-        </Button>
+        {showSummary && <LanguageSelect value={p.language} onChange={p.onLanguageChange} className={actions === 'both' ? 'w-24' : 'w-32'} />}
+        {showSummary && (
+          <Button variant="primary" className="flex-1" onClick={p.onCreate} disabled={!p.canCreate || running}>
+            <Sparkles size={16} /> {actions === 'both' ? 'Конспект' : p.hasNote ? 'Обновить конспект' : 'Создать конспект'}
+          </Button>
+        )}
+        {actions !== 'summary' && podcastButton}
       </div>
-      <ModelQuickSwitch {...(p.transcriptChars ? { transcriptChars: p.transcriptChars } : {})} {...(p.durationSec ? { durationSec: p.durationSec } : {})} />
+      {showSummary && <ModelQuickSwitch {...(p.transcriptChars ? { transcriptChars: p.transcriptChars } : {})} {...(p.durationSec ? { durationSec: p.durationSec } : {})} />}
       {p.realtime?.available && (
         <Button
           className="w-full"
@@ -90,6 +112,64 @@ export function TaskStatus({ task, startError, onRetry }: { task: TaskState | nu
       )}
       {error && <ErrorBanner error={error} onRetry={onRetry} />}
       {task?.status === 'completed' && task.warning && <ErrorBanner tone="warning" error={task.warning} />}
+    </div>
+  );
+}
+
+/** Статус подкаста: прогресс, запись звука, готовый файл или ошибка с вариантами. */
+export function PodcastStatus({ state, onRetry, onRecord, onStop, onDownloadAgain }: { state: PodcastState | null; onRetry: () => void; onRecord?: () => void; onStop: () => void; onDownloadAgain: () => void }) {
+  if (!state) return null;
+  if (state.status === 'running' || state.status === 'recording') {
+    return (
+      <div className="space-y-1.5" data-testid="podcast-status">
+        <ProgressBar
+          progress={state.progress}
+          stage={`🎧 ${state.stage}`}
+          {...(state.etaSeconds !== undefined ? { etaSeconds: state.etaSeconds, etaAt: state.updatedAt } : {})}
+        />
+        {state.status === 'recording' && (
+          <div className="flex items-center gap-2">
+            <p className="flex-1 text-[11px] leading-snug text-slate-500">Не перематывайте и не закрывайте вкладку с видео. Запись остановится сама в конце.</p>
+            <Button size="sm" variant="danger" onClick={onStop}>
+              <Square size={12} /> Остановить и сохранить
+            </Button>
+          </div>
+        )}
+      </div>
+    );
+  }
+  if (state.status === 'completed') {
+    return (
+      <div className="space-y-1.5 rounded-lg bg-emerald-50 px-2.5 py-2 text-xs text-emerald-900" data-testid="podcast-status">
+        <p>
+          🎧 <b>Подкаст сохранён</b> в «Загрузки»
+        </p>
+        <p className="truncate font-medium" title={state.fileName}>
+          {state.fileName}
+        </p>
+        <div className="flex gap-1.5">
+          {state.downloadId !== undefined && (
+            <Button size="sm" onClick={() => chrome.downloads.show(state.downloadId!)}>
+              <FolderOpen size={12} /> Показать в папке
+            </Button>
+          )}
+          {state.method === 'server' && (
+            <Button size="sm" variant="ghost" onClick={onDownloadAgain}>
+              Скачать ещё раз
+            </Button>
+          )}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-1.5" data-testid="podcast-status">
+      {state.error && <ErrorBanner error={state.error} onRetry={onRetry} />}
+      {state.canRecord && onRecord && (
+        <Button className="w-full" onClick={onRecord} data-testid="podcast-record">
+          <Mic size={14} /> Записать звук вкладки (в реальном времени)
+        </Button>
+      )}
     </div>
   );
 }
