@@ -5,7 +5,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync 
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import JSZip from 'jszip';
 import { chromium } from 'playwright-core';
 
@@ -504,8 +504,41 @@ if (STORE) {
   check('popup: автоопределение платформы Rutube', true);
   await popup.getByPlaceholder(/YouTube/).fill('https://vk.com/video-999_1');
   await popup.getByRole('button', { name: /Создать конспект/ }).click();
+  await popup.getByText(/функция Pro/).waitFor({ timeout: 15000 });
+  check('popup: VK без Pro → объяснение и кнопка «Попробовать Pro»', (await popup.getByRole('button', { name: /Попробовать Pro/ }).count()) === 1);
+}
+
+// Pro: тарифы, пробный период, ввод ключа (ключ выпускает тот же скрипт, что у автора, тестовой подписью)
+{
+  const blocked = await popup.evaluate(() => chrome.runtime.sendMessage({ type: 'create-podcast', url: 'https://www.youtube.com/watch?v=lesson0001' }));
+  check('без Pro подкаст не запускается и в обход кнопки', blocked?.ok === false && blocked.error?.code === 'PRO_REQUIRED', JSON.stringify(blocked?.error?.code));
+  await settings.bringToFront();
+  await settings.reload();
+  const section = settings.getByTestId('pro-section');
+  await section.waitFor();
+  const tariffs = await section.getByTestId('tariff').count();
+  const gifts = await section.getByText(/в подарок/).count();
+  check('настройки: раздел Pro — 4 тарифа, у «1 год» и «2 года» подарочные месяцы', tariffs === 4 && gifts === 2, `${tariffs} тарифов, подарков: ${gifts}`);
+  await section.getByTestId('start-trial').click();
+  await section.getByTestId('pro-status').getByText('Пробный Pro').waitFor();
+  check('настройки: «Попробовать 7 дней бесплатно» включает пробный Pro', (await section.getByTestId('start-trial').count()) === 0);
+  await section.getByTestId('pro-key').fill('VNT1-ZmFrZQ.ZmFrZQ');
+  await section.getByTestId('pro-activate').click();
+  await section.getByText(/не подходит|повреждён/).waitFor();
+  const { issueKey, makePayload } = await import(pathToFileURL(join(root, 'scripts', 'license.mjs')).href);
+  const ownerKey = issueKey(readFileSync(join(root, 'e2e', 'fixtures', 'test-license-key.pem'), 'utf8'), makePayload('owner', { name: 'Автор' }));
+  await section.getByTestId('pro-key').fill(ownerKey);
+  await section.getByTestId('pro-activate').click();
+  await section.getByTestId('pro-status').getByText('Ключ владельца').waitFor();
+  await section.screenshot({ path: join(out, '1b-settings-pro.png') });
+  check('настройки: поддельный ключ отклонён, ключ владельца включает Pro навсегда', (await section.getByTestId('tariff').count()) === 0);
+  await popup.bringToFront();
+}
+if (!STORE) {
+  await popup.getByPlaceholder(/YouTube/).fill('https://vk.com/video-999_1');
+  await popup.getByRole('button', { name: /Создать конспект/ }).click();
   await popup.getByText(/приватное/).waitFor({ timeout: 15000 });
-  check('popup: приватное видео VK (через сервер) → понятная ошибка', true);
+  check('popup: с Pro — приватное видео VK (через сервер) → понятная ошибка', true);
 }
 
 await popup.getByPlaceholder(/YouTube/).fill('https://youtu.be/lesson0001');

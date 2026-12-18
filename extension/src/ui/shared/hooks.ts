@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { VideoNote } from '@domain/entities/VideoNote';
 import { DEFAULT_SETTINGS, type UserSettings } from '@domain/valueObjects/UserSettings';
+import type { ProStatus } from '@domain/valueObjects/License';
+import { getProStatus, LICENSE_STORAGE_KEY } from '@infrastructure/license/licenseStore';
 import { createUiContainer, type UiContainer } from '@infrastructure/container';
 import {
   podcastKey,
@@ -132,4 +134,23 @@ export function usePodcast(noteId: string | null): PodcastState | null {
   useEffect(load, [load]);
   useStorageListener(useCallback((k) => k === key, [key]), load);
   return state;
+}
+
+/** Статус Pro; null — ещё проверяется. Обновляется сразу после ввода ключа в настройках. */
+export function useProStatus(): ProStatus | null {
+  const [status, setStatus] = useState<ProStatus | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const load = (): void => void getProStatus().then((s) => alive && setStatus(s));
+    load();
+    const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string): void => {
+      if (area === 'sync' && LICENSE_STORAGE_KEY in changes) load();
+    };
+    chrome.storage.onChanged.addListener(listener);
+    return () => {
+      alive = false;
+      chrome.storage.onChanged.removeListener(listener);
+    };
+  }, []);
+  return status;
 }

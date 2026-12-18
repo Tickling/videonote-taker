@@ -6,6 +6,11 @@ export function openSettings(): void {
   void rememberReturnTab().finally(() => void chrome.runtime.openOptionsPage());
 }
 
+/** Настройки, раздел «Pro»: тарифы, пробный период, ввод ключа. */
+export function openProSettings(): void {
+  void sendToBackground({ type: 'open-settings', section: 'pro' });
+}
+
 export function openGuide(guide: GuideName): void {
   void sendToBackground({ type: 'open-guide', guide });
 }

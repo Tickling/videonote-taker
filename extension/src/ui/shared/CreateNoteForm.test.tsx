@@ -8,7 +8,7 @@ beforeAll(() => {
   (globalThis as unknown as { chrome: unknown }).chrome = { storage: { local: area, session: area, onChanged: { addListener: () => undefined, removeListener: () => undefined } } };
 });
 
-async function render(task: TaskState | null, podcast: PodcastState | null): Promise<{ summary: string; podcast: string }> {
+async function render(task: TaskState | null, podcast: PodcastState | null, locked = false): Promise<{ summary: string; podcast: string }> {
   const { CreateNoteForm } = await import('./CreateNoteForm');
   const html = renderToStaticMarkup(
     <CreateNoteForm
@@ -23,7 +23,7 @@ async function render(task: TaskState | null, podcast: PodcastState | null): Pro
       startError={null}
       statusOutside
       mainActions="both"
-      podcast={{ state: podcast, onCreate: () => undefined }}
+      podcast={{ state: podcast, onCreate: () => undefined, locked }}
     />,
   );
   const buttons = [...html.matchAll(/<button[^>]*>.*?<\/button>/g)].map((m) => m[0]);
@@ -34,6 +34,11 @@ const PRIMARY = 'from-rose-500';
 const running = (status: 'running'): PodcastState => ({ noteId: 'n', status, method: 'server', progress: 2, stage: 'Скачиваем', updatedAt: 0 });
 
 describe('CreateNoteForm: both buttons', () => {
+  it('without Pro the podcast button carries a «Pro» badge', async () => {
+    expect((await render(null, null, true)).podcast).toContain('data-testid="pro-badge"');
+    expect((await render(null, null, false)).podcast).not.toContain('pro-badge');
+  });
+
   it('idle: «Конспект» is the main button', async () => {
     const r = await render(null, null);
     expect(r.summary).toContain(PRIMARY);

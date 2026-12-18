@@ -23,7 +23,8 @@ interface Props {
   statusOutside?: boolean;
   /** Какие главные кнопки показывать: конспект, подкаст или обе */
   mainActions?: MainActions;
-  podcast?: { state: PodcastState | null; onCreate: () => void };
+  /** locked — подкаст в Pro, а Pro не активен: на кнопке значок «Pro», нажатие открывает тарифы */
+  podcast?: { state: PodcastState | null; onCreate: () => void; locked?: boolean };
   /** Длина транскрипта (символов) и видео — для оценки «что быстрее» */
   transcriptChars?: number;
   durationSec?: number;
@@ -57,6 +58,11 @@ export function CreateNoteForm(p: Props) {
       title="Вся аудиодорожка видео одним файлом — слушать как подкаст. Не зависит от типа видео и нейросети"
     >
       {podcastBusy ? <Loader2 size={16} className="animate-spin" /> : <Headphones size={16} />} {actions === 'both' ? (podcastBusy ? 'Подкаст…' : 'Подкаст') : podcastBusy ? 'Делаем подкаст…' : 'Создать подкаст'}
+      {p.podcast.locked && !podcastBusy && (
+        <span className="rounded bg-amber-400 px-1 py-px text-[9px] font-bold uppercase leading-none text-amber-950" data-testid="pro-badge">
+          Pro
+        </span>
+      )}
     </Button>
   );
   return (

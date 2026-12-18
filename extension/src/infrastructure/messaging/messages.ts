@@ -36,7 +36,7 @@ export type BackgroundRequest =
   | { type: 'realtime-start'; tabId: number; pageUrl: string; title: string; language: string; videoType: VideoType }
   | { type: 'realtime-stop'; tabId: number }
   | { type: 'open-guide'; guide: GuideName }
-  | { type: 'open-settings' }
+  | { type: 'open-settings'; section?: 'pro' }
   | { type: 'download'; dataUrl: string; filename: string }
   | { type: 'create-podcast'; url: string; title?: string; tabId?: number }
   | { type: 'podcast-record-start'; tabId: number; url: string; title?: string }

@@ -10,6 +10,9 @@ import {
   type OffscreenEvent,
 } from '@infrastructure/messaging/messages';
 import { injectContentScripts } from '@infrastructure/messaging/injectContentScripts';
+import { requirePro } from '@infrastructure/license/licenseStore';
+import { VideoPlatform } from '@domain/valueObjects/VideoPlatform';
+import { VideoUrl } from '@domain/valueObjects/VideoUrl';
 import { RealtimeController } from './realtime';
 import { PodcastRunner } from './podcast';
 import { TaskRunner, toErrorPayload } from './taskRunner';
@@ -47,11 +50,19 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   }
 });
 
+/** YouTube — бесплатно, Rutube и VK — в Pro. */
+async function requireProForUrl(url: string): Promise<void> {
+  const video = VideoUrl.tryCreate(url);
+  if (video && video.getPlatform() !== VideoPlatform.YOUTUBE) await requirePro('other-platforms');
+}
+
 async function handle(message: BackgroundRequest, sender: chrome.runtime.MessageSender): Promise<unknown> {
   switch (message.type) {
     case 'create-note':
+      await requireProForUrl(message.url);
       return { noteId: await tasks.createNote(message) };
     case 'generate-summary':
+      if (!message.noteId.startsWith(`${VideoPlatform.YOUTUBE}_`)) await requirePro('other-platforms');
       return { noteId: await tasks.generateSummary(message) };
     case 'capture-visible-tab': {
       const windowId = sender.tab?.windowId ?? chrome.windows.WINDOW_ID_CURRENT;
@@ -60,6 +71,7 @@ async function handle(message: BackgroundRequest, sender: chrome.runtime.Message
     case 'get-tab-id':
       return sender.tab?.id ?? null;
     case 'realtime-start':
+      await requireProForUrl(message.pageUrl);
       return realtime.start(message);
     case 'realtime-stop':
       await realtime.stop(message.tabId);
@@ -68,8 +80,10 @@ async function handle(message: BackgroundRequest, sender: chrome.runtime.Message
       await chrome.tabs.create({ url: chrome.runtime.getURL(GUIDES[message.guide]) });
       return null;
     case 'create-podcast':
+      await requirePro('podcast');
       return { noteId: await podcasts.create(message) };
     case 'podcast-record-start':
+      await requirePro('podcast');
       return { noteId: await podcasts.startRecording(message) };
     case 'podcast-record-stop':
       await podcasts.stopRecording(message.tabId);
@@ -79,6 +93,8 @@ async function handle(message: BackgroundRequest, sender: chrome.runtime.Message
       return null;
     case 'open-settings':
       await rememberReturnTab();
+      // Раздел, к которому прокрутить настройки (например, «Pro»)
+      await chrome.storage.session.set({ settingsSection: message.section ?? null }).catch(() => undefined);
       await chrome.runtime.openOptionsPage();
       return null;
     case 'download':

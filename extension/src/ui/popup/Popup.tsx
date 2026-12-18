@@ -8,10 +8,11 @@ import { VideoUrl } from '@domain/valueObjects/VideoUrl';
 import { hasAnySummaryKey } from '@domain/valueObjects/UserSettings';
 import { PLATFORM_LABELS, VIDEO_TYPE_LABELS } from '@infrastructure/exporters/labels';
 import { sendToBackground, type RealtimeState } from '@infrastructure/messaging/messages';
-import { startCreateNote, startSummary } from '../shared/actions';
+import { openProSettings, startCreateNote, startSummary } from '../shared/actions';
 import { Button, cx, GroqOnboarding, Header } from '../shared/components';
 import { CreateNoteForm, PodcastStatus, TaskStatus, transcriptHints } from '../shared/CreateNoteForm';
-import { useContainer, useNote, useNotesList, usePodcast, useRealtime, useSettings, useTask } from '../shared/hooks';
+import { useContainer, useNote, useNotesList, usePodcast, useProStatus, useRealtime, useSettings, useTask } from '../shared/hooks';
+import { isProActive } from '@domain/valueObjects/License';
 import { BriefPanel, ExportBar, NoteMeta, NoteView, type NoteTab } from '../shared/NoteView';
 
 type Screen = 'new' | 'history';
@@ -108,6 +109,8 @@ function NewNoteScreen() {
     setStartError(null);
     startCreateNote({ url: videoUrl.value, language: lang, videoType: vt, ...(title ? { title } : {}) }).catch((e: unknown) => setStartError(errorPayload(e)));
   };
+  const proStatus = useProStatus();
+  const proLocked = proStatus !== null && !isProActive(proStatus);
   const createPodcast = (): void => {
     if (!videoUrl) return;
     setStartError(null);
@@ -179,7 +182,7 @@ function NewNoteScreen() {
           compact
           statusOutside
           mainActions={settings.mainActions}
-          podcast={{ state: podcast, onCreate: createPodcast }}
+          podcast={{ state: podcast, onCreate: proLocked ? openProSettings : createPodcast, locked: proLocked }}
           videoType={vt}
           onVideoTypeChange={setVideoType}
           language={lang}

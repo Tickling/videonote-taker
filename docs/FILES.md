@@ -16,6 +16,7 @@
 | `tsconfig.base.json` | Общие настройки TypeScript для всех частей |
 | `README.md` | Описание, установка, бесплатные нейросети, архитектура |
 | `CHANGELOG.md` | Что менялось от версии к версии |
+| `scripts/license.mjs` | Выдача ключей Pro (у автора): `node license.mjs year "Имя"`, `owner`, `check`, `keygen`. Секретный ключ — в `license-private-key.pem` рядом, в git не попадает |
 | `PRIVACY.md` | Политика конфиденциальности (для Chrome Web Store) |
 | `.editorconfig`, `.gitattributes`, `.gitignore`, `.dockerignore`, `.nvmrc` | Оформление кода, git, Docker, версия Node |
 
@@ -54,6 +55,7 @@
 | `entities/VideoNote.ts` | Заметка о видео: транскрипт, конспект, скриншоты |
 | `entities/Transcript.ts`, `entities/Segment.ts` | Транскрипт и его фразы с таймкодами |
 | `entities/Summary.ts` | Конспект: «О чём видео», идеи, цитаты, таймкоды и т. д. |
+| `valueObjects/License.ts` | Pro: тарифы и подарочные месяцы, срок ключа, пробные 7 дней, статус (бесплатно / пробный / Pro / владелец / истёк) |
 | `entities/Screenshot.ts` | Скриншот кадра с таймкодом и комментарием |
 | `valueObjects/LlmCatalog.ts` | **Каталог нейросетей**: Groq, Gemini, OpenRouter, Cerebras, Mistral, OpenAI — адрес, бесплатность, лимиты, когда обновляется лимит, модели, скорость |
 | `valueObjects/UserSettings.ts` | Настройки пользователя и значения по умолчанию (в том числе что показывать в окне) |
@@ -86,7 +88,10 @@
 | Файл | За что отвечает |
 |---|---|
 | `container.ts` | Сборка всех зависимостей (composition root) |
-| `config.ts` | Настройки сборки: только YouTube или все платформы, адрес сервера |
+| `config.ts` | Настройки сборки: только YouTube или все платформы, адрес сервера, страница оплаты Pro (`VITE_PAY_URL`) и контакт автора (`VITE_PRO_CONTACT`) |
+| `license/licenseVerifier.ts` | Проверка подписи ключа Pro прямо в браузере (ECDSA P-256), без сервера |
+| `license/licenseStore.ts` | Где хранится ключ (профиль Chrome), пробный период, `requirePro` для фоновых задач |
+| `license/publicKey.ts` | Открытый ключ для проверки подписи (и тестовый — только для автотестов) |
 | `providers/llm/OpenAICompatibleSummaryProvider.ts` | Конспект через любую OpenAI-совместимую нейросеть: выбор моделей, параллельность, прогресс, понятные ошибки |
 | `providers/llm/GroqProvider.ts` | Создание провайдеров конспекта по каталогу |
 | `providers/llm/OpenAIProvider.ts` | Платный OpenAI GPT-4o |
@@ -127,6 +132,7 @@
 |---|---|
 | `popup/Popup.tsx` | **Окно расширения**: источник видео, тип, язык, нейросеть, прогресс внизу, кнопки «Конспект / Транскрипт / Скриншоты» (открываются внутри окна), нижнее меню «Новый конспект / История» |
 | `settings/SettingsScreen.tsx` | **Настройки**: транскрибация, нейросеть, общие, что показывать в окне, «Сохранить / Вернуться / Отмена» |
+| `settings/ProSection.tsx` | Раздел «⭐ Pro»: статус, что даёт Pro, тарифы, «Попробовать 7 дней», ввод ключа |
 | `settings/HowToUse.tsx` | Раздел «Как пользоваться»: быстрый старт, нейросети, типы видео, Word или Markdown |
 | `settings/ModelSettings.tsx` | Карточки нейросетей, выбор модели, инструкция «как получить ключ» |
 | `sidebar/Sidebar.tsx` | Боковая панель на странице видео; клик по таймкоду перематывает видео |

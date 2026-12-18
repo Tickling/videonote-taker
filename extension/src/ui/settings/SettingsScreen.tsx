@@ -10,6 +10,7 @@ import { openGuide } from '../shared/actions';
 import { Button, cx, FreeBadge, LanguageSelect, Logo, VideoTypeSelector } from '../shared/components';
 import { KeyHowTo, ModelPicker, ProviderOption } from './ModelSettings';
 import { HowToUse } from './HowToUse';
+import { ProSection } from './ProSection';
 import { goBackFromSettings } from '@infrastructure/adapters/returnTab';
 import { useContainer, useSettings } from '../shared/hooks';
 
@@ -171,6 +172,8 @@ export function SettingsScreen() {
         </header>
 
         <HowToUse />
+
+        <ProSection />
 
         <Section icon={<span>📝</span>} title="Транскрибация">
           <Current free={draft.transcriptionProvider !== TranscriptionProvider.OPENAI_WHISPER}>

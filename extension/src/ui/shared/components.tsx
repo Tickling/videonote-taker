@@ -4,7 +4,7 @@ import { SUPPORTED_LANGUAGES } from '@domain/valueObjects/Language';
 import { formatReset, nextDailyReset, type Access, type LlmProviderInfo } from '@domain/valueObjects/LlmCatalog';
 import { VIDEO_TYPES, VideoType } from '@domain/valueObjects/VideoType';
 import { VIDEO_TYPE_HINTS, VIDEO_TYPE_LABELS } from '@infrastructure/exporters/labels';
-import { openGuide, openSettings } from './actions';
+import { openGuide, openProSettings, openSettings } from './actions';
 
 export function cx(...classes: Array<string | false | null | undefined>): string {
   return classes.filter(Boolean).join(' ');
@@ -235,6 +235,7 @@ const ERROR_ACTIONS: Record<string, Array<{ label: string; run: () => void }>> =
   BACKEND_UNAVAILABLE: [{ label: '⚙️ Адрес сервера', run: openSettings }],
   PROVIDER_UNAVAILABLE: [{ label: '⚙️ Другая нейросеть', run: openSettings }],
   RATE_LIMITED: [{ label: '⚙️ Другая нейросеть', run: openSettings }],
+  PRO_REQUIRED: [{ label: '⭐ Попробовать Pro', run: openProSettings }],
 };
 
 export function ErrorBanner({ error, onRetry, tone = 'error' }: { error: { code: string; message: string }; onRetry?: () => void; tone?: 'error' | 'warning' }) {

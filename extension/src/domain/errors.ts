@@ -10,7 +10,8 @@ export type ErrorCode =
   | 'BACKEND_UNAVAILABLE'
   | 'VIDEO_UNAVAILABLE'
   | 'SCREENSHOT_FAILED'
-  | 'NOT_FOUND';
+  | 'NOT_FOUND'
+  | 'PRO_REQUIRED';
 
 /** Базовая доменная ошибка: message — понятный пользователю текст на русском. */
 export class DomainError extends Error {
@@ -87,5 +88,12 @@ export class InvalidApiKeyError extends DomainError {
 export class NoteNotFoundError extends DomainError {
   constructor(id: string) {
     super(`Конспект не найден: ${id}`, 'NOT_FOUND');
+  }
+}
+
+/** Функция доступна в Pro (или в пробные 7 дней). */
+export class ProRequiredError extends DomainError {
+  constructor(what: string) {
+    super(`${what} — функция Pro. Попробуйте 7 дней бесплатно или введите ключ в настройках, раздел «⭐ Pro».`, 'PRO_REQUIRED');
   }
 }
