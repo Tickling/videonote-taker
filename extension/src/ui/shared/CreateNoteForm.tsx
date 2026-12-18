@@ -18,6 +18,8 @@ interface Props {
   startError: { code: string; message: string } | null;
   realtime?: { state: RealtimeState | null; onStart: () => void; onStop: () => void; available: boolean };
   compact?: boolean;
+  /** Прогресс и ошибки показываются снаружи (в окне расширения — внизу, на виду) */
+  statusOutside?: boolean;
   /** Длина транскрипта (символов) и видео — для оценки «что быстрее» */
   transcriptChars?: number;
   durationSec?: number;
@@ -33,7 +35,6 @@ export function transcriptHints(note: VideoNote | null): { transcriptChars?: num
 export function CreateNoteForm(p: Props) {
   const running = p.task?.status === 'running';
   const recording = p.realtime?.state?.status === 'recording';
-  const error = p.startError ?? (p.task?.status === 'failed' ? p.task.error ?? null : null);
   return (
     <div className="space-y-3">
       <VideoTypeSelector value={p.videoType} onChange={p.onVideoTypeChange} {...(p.compact ? { compact: true } : {})} />
@@ -68,9 +69,27 @@ export function CreateNoteForm(p: Props) {
         </p>
       )}
       {p.realtime?.state?.error && <ErrorBanner error={{ code: 'REALTIME', message: p.realtime.state.error }} />}
-      {running && p.task && <ProgressBar progress={p.task.progress} stage={p.task.stage} {...(p.task.etaSeconds !== undefined ? { etaSeconds: p.task.etaSeconds, etaAt: p.task.updatedAt } : {})} />}
-      {error && <ErrorBanner error={error} onRetry={p.onCreate} />}
-      {p.task?.status === 'completed' && p.task.warning && <ErrorBanner tone="warning" error={p.task.warning} />}
+      {!p.statusOutside && <TaskStatus task={p.task} startError={p.startError} onRetry={p.onCreate} />}
+    </div>
+  );
+}
+
+/** Прогресс, переключение нейросети, ошибки и предупреждения задачи. */
+export function TaskStatus({ task, startError, onRetry }: { task: TaskState | null; startError: { code: string; message: string } | null; onRetry: () => void }) {
+  const running = task?.status === 'running';
+  const error = startError ?? (task?.status === 'failed' ? task.error ?? null : null);
+  if (!running && !error && !task?.warning && !task?.notice) return null;
+  return (
+    <div className="space-y-2" data-testid="task-status">
+      {running && task && <ProgressBar progress={task.progress} stage={task.stage} {...(task.etaSeconds !== undefined ? { etaSeconds: task.etaSeconds, etaAt: task.updatedAt } : {})} />}
+      {task?.notice && task.status !== 'failed' && (
+        <p className="flex gap-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-[11px] leading-snug text-amber-800" data-testid="provider-switch">
+          <span aria-hidden>🔀</span>
+          <span>{task.notice}</span>
+        </p>
+      )}
+      {error && <ErrorBanner error={error} onRetry={onRetry} />}
+      {task?.status === 'completed' && task.warning && <ErrorBanner tone="warning" error={task.warning} />}
     </div>
   );
 }

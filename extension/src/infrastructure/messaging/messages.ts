@@ -12,6 +12,8 @@ export interface TaskState {
   error?: { code: string; message: string };
   /** Предупреждение при частичном успехе (например, транскрипт есть, ключа Groq нет) */
   warning?: { code: string; message: string };
+  /** Что пошло не по плану, но работа продолжается (переключились на другую нейросеть) */
+  notice?: string;
   updatedAt: number;
 }
 

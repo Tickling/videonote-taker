@@ -83,3 +83,15 @@ describe('SummaryServiceFactory', () => {
     ).toEqual([SummaryProvider.MISTRAL, SummaryProvider.GROQ, SummaryProvider.OPENROUTER]);
   });
 });
+
+describe('SummaryServiceFactory: tells the user about a switch', () => {
+  it('reports why the selected provider failed and who writes the summary instead', async () => {
+    const gemini = service('gemini', async () => {
+      throw new SummarizationError('Google Gemini: недоступен в вашей стране. Включите VPN или выберите Groq.', 'PROVIDER_UNAVAILABLE');
+    });
+    const notices: string[] = [];
+    const { service: s } = await factory({ summaryProvider: SummaryProvider.GEMINI, groqApiKey: 'gsk_1', extraApiKeys: { gemini: 'AIza1' } }, { groq, gemini }).getService();
+    await s.generate({ segments: [] } as never, 'auto' as never, [], { language: 'ru', onNotice: (m) => notices.push(m) });
+    expect(notices).toEqual(['Google Gemini не сработал (недоступен в вашей стране), поэтому конспект пишет Groq.']);
+  });
+});

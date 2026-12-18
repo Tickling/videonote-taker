@@ -277,7 +277,7 @@ export function briefPoints(note: VideoNote): string[] {
     .slice(0, 3);
 }
 
-function BriefPanel({ note }: Pick<NoteViewProps, 'note'>) {
+export function BriefPanel({ note }: Pick<NoteViewProps, 'note'>) {
   const points = briefPoints(note);
   if (points.length === 0) {
     return <p className="p-4 text-sm text-slate-500">Конспекта ещё нет — нажмите «Создать конспект». Здесь появятся три главные мысли видео.</p>;
@@ -295,7 +295,7 @@ function BriefPanel({ note }: Pick<NoteViewProps, 'note'>) {
           </li>
         ))}
       </ol>
-      <p className="text-[11px] text-slate-500">Полный конспект — в файле Word или Markdown (кнопки ниже) и на боковой панели YouTube.</p>
+      <p className="text-[11px] text-slate-500">Полный конспект — кнопка «Конспект» внизу, а также файлы Word и Markdown.</p>
     </div>
   );
 }

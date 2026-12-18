@@ -11,6 +11,7 @@ export interface GenerateSummaryCommand {
   videoType?: VideoType;
   language?: string;
   onProgress?: ProgressListener;
+  onNotice?: (message: string) => void;
 }
 
 export class GenerateSummaryUseCase {
@@ -36,6 +37,7 @@ export class GenerateSummaryUseCase {
         language,
         title: note.title,
         ...(command.onProgress ? { onProgress: command.onProgress } : {}),
+        ...(command.onNotice ? { onNotice: command.onNotice } : {}),
       });
       // Перечитываем: пока шла генерация, могли добавиться скриншоты
       const fresh = (await this.notes.findById(note.id)) ?? note;

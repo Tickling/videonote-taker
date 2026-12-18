@@ -8,6 +8,8 @@ export interface SummaryOptions {
   language: string;
   title?: string;
   onProgress?: ProgressListener;
+  /** Важное сообщение для пользователя (например, «Gemini недоступен — пишет Groq») */
+  onNotice?: (message: string) => void;
 }
 
 export interface ISummaryService {

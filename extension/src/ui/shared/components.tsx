@@ -86,6 +86,34 @@ export function Header({ title = 'VideoNote Taker', onClose, extra }: { title?: 
 }
 
 export function VideoTypeSelector({ value, onChange, compact }: { value: VideoType; onChange: (v: VideoType) => void; compact?: boolean }) {
+  if (compact) {
+    // Одна строка маленьких кнопок: экономит место в окне расширения
+    return (
+      <div className="grid grid-cols-5 gap-1" role="radiogroup" aria-label="Тип видео">
+        {VIDEO_TYPES.map((type) => {
+          const { emoji, label } = VIDEO_TYPE_LABELS[type];
+          const active = type === value;
+          return (
+            <button
+              key={type}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => onChange(type)}
+              title={type === VideoType.AUTO ? 'Тип видео определит ИИ' : `${label}: ${VIDEO_TYPE_HINTS[type]}`}
+              className={cx(
+                'flex flex-col items-center rounded-md border px-0.5 py-1 leading-tight transition',
+                active ? 'border-orange-400 bg-orange-50 text-orange-700 ring-1 ring-orange-300' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
+              )}
+            >
+              <span className="text-sm">{emoji}</span>
+              <span className="w-full truncate text-[10px] font-medium">{type === VideoType.AUTO ? 'Авто' : label}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
   const option = (type: VideoType, wide = false) => {
     const { emoji, label } = VIDEO_TYPE_LABELS[type];
     const active = type === value;

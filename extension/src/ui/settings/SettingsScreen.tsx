@@ -78,10 +78,10 @@ function GuideLink({ onClick, children }: { onClick: () => void; children: React
 }
 
 const POPUP_TAB_OPTIONS: Array<{ id: PopupTab; title: string; hint: string }> = [
-  { id: 'brief', title: '💡 Кратко', hint: 'три главные мысли видео' },
-  { id: 'screenshots', title: '📸 Скриншоты', hint: 'кадры с таймкодами' },
-  { id: 'summary', title: '📝 Полный конспект', hint: 'все разделы — нужно листать' },
-  { id: 'transcript', title: '📜 Транскрипт', hint: 'весь текст видео' },
+  { id: 'brief', title: '💡 Кратко', hint: 'три главные мысли — прямо в окне' },
+  { id: 'summary', title: '📝 Конспект', hint: 'кнопка внизу — открывается внутри окна' },
+  { id: 'transcript', title: '📜 Транскрипт', hint: 'кнопка внизу — весь текст видео' },
+  { id: 'screenshots', title: '📸 Скриншоты', hint: 'кнопка внизу — кадры с таймкодами' },
 ];
 
 /** Закрыть вкладку настроек: Chrome вернётся на соседнюю вкладку — к видео. */

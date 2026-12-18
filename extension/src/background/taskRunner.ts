@@ -15,6 +15,8 @@ export function toErrorPayload(error: unknown): { code: string; message: string 
 /** Фоновые задачи «транскрипт + конспект»: состояние пишется в storage, UI подписывается. */
 export class TaskRunner {
   private readonly running = new Set<string>();
+  /** Сообщения о переключении нейросети по заметкам — показываются под полосой прогресса */
+  private readonly notices = new Map<string, string>();
   private heartbeat: ReturnType<typeof setInterval> | null = null;
 
   constructor(private readonly c: Container) {}
@@ -94,15 +96,22 @@ export class TaskRunner {
   ): Promise<void> {
     const { noteId } = params;
     await this.setTask({ noteId, kind, status: 'running', progress: base, stage: 'Пишем конспект…' });
+    this.notices.delete(noteId);
     try {
       await this.c.generateSummary.execute({
         ...params,
         onProgress: (p) => void this.progress(noteId, kind, p, base, span),
+        onNotice: (message) => {
+          this.notices.set(noteId, message);
+        },
       });
-      await this.setTask({ noteId, kind, status: 'completed', progress: 100, stage: 'Готово' });
+      const notice = this.notices.get(noteId);
+      await this.setTask({ noteId, kind, status: 'completed', progress: 100, stage: 'Готово', ...(notice ? { notice } : {}) });
     } catch (error) {
       this.c.logger.warn('summary failed', { noteId, error: String(error) });
       const payload = toErrorPayload(error);
+      const notice = this.notices.get(noteId);
+      if (notice) payload.message = `${notice} ${payload.message}`;
       if (kind === 'create') {
         // Транскрипт уже сохранён — это частичный успех
         await this.setTask({
@@ -127,6 +136,7 @@ export class TaskRunner {
       status: 'running',
       progress: Math.max(1, progress),
       stage: p.stage,
+      ...(this.notices.has(noteId) ? { notice: this.notices.get(noteId)! } : {}),
       ...(p.etaSeconds !== undefined ? { etaSeconds: p.etaSeconds } : {}),
     });
   }

@@ -89,10 +89,10 @@ describe('sanitizeSettings: free providers', () => {
 });
 
 describe('sanitizeSettings: popup tabs', () => {
-  it('defaults to brief + screenshots and drops unknown tabs', async () => {
+  it('defaults to all tabs, keeps the user choice and drops unknown tabs', async () => {
     const { sanitizeSettings } = await import('./ChromeStorageAdapter');
-    expect(sanitizeSettings({}).popupTabs).toEqual(['brief', 'screenshots']);
+    expect(sanitizeSettings({}).popupTabs).toEqual(['brief', 'summary', 'transcript', 'screenshots']);
     expect(sanitizeSettings({ popupTabs: ['transcript', 'hack', 'summary'] }).popupTabs).toEqual(['summary', 'transcript']);
-    expect(sanitizeSettings({ popupTabs: [] }).popupTabs).toEqual(['brief', 'screenshots']);
+    expect(sanitizeSettings({ popupTabs: ['screenshots', 'brief'] }).popupTabs).toEqual(['brief', 'screenshots']);
   });
 });

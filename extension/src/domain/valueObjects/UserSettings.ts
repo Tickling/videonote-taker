@@ -3,7 +3,7 @@ import { VideoType } from './VideoType';
 
 /** Вкладки под формой в окне расширения: «Кратко» (3 мысли), скриншоты, полный конспект, транскрипт */
 export type PopupTab = 'brief' | 'screenshots' | 'summary' | 'transcript';
-export const POPUP_TABS: readonly PopupTab[] = ['brief', 'screenshots', 'summary', 'transcript'];
+export const POPUP_TABS: readonly PopupTab[] = ['brief', 'summary', 'transcript', 'screenshots'];
 
 export interface UserSettings {
   /** Чем транскрибировать, если автосубтитров нет. SUBTITLES = только субтитры. */
@@ -31,7 +31,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   groqApiKey: null,
   extraApiKeys: {},
   summaryModels: {},
-  popupTabs: ['brief', 'screenshots'],
+  popupTabs: ['brief', 'summary', 'transcript', 'screenshots'],
   defaultLanguage: 'ru',
   defaultVideoType: VideoType.AUTO,
   backendUrl: DEFAULT_BACKEND_URL,
