@@ -259,6 +259,17 @@ await settings.getByPlaceholder('gsk_...').fill('gsk_e2e_test_key');
 await settings.getByRole('button', { name: 'Сохранить' }).click();
 await settings.getByText('Настройки сохранены ✅').waitFor({ timeout: 10000 });
 check('настройки: после сохранения — «Вернуться к видео» и подсказка, что вкладку можно закрыть', (await settings.getByRole('button', { name: /Вернуться к видео/ }).count()) === 1 && (await settings.getByText('Эту вкладку можно закрыть').count()) === 1);
+{
+  const how = settings.getByTestId('how-to-use');
+  await how.getByText('Word, Markdown или «Копировать»').click();
+  await how.getByText('Типы видео — что попадёт в конспект').click();
+  const text = (await how.textContent()) ?? '';
+  await how.screenshot({ path: join(out, '2c-settings-how-to-use.png') });
+  check('настройки: раздел «Как пользоваться» — нейросети, типы видео, Word vs Markdown', text.includes('Зачем нейросети') && text.includes('Обучающий') && text.includes('Obsidian') && text.includes('Google Gemini'));
+  check('настройки: «Отмена» подсказывает возврат на прежнюю вкладку', ((await settings.getByRole('button', { name: 'Отмена' }).getAttribute('title')) ?? '').includes('вернуться на вкладку'));
+  await how.getByText('Word, Markdown или «Копировать»').click();
+  await how.getByText('Типы видео — что попадёт в конспект').click();
+}
 check('настройки: выбор, что показывать в окне расширения (по умолчанию всё)', (await settings.getByTestId('popup-tabs').locator('input:checked').count()) === 4);
 check('настройки: ключ Groq проверен и сохранён', llmCalls.some((c) => c.path.endsWith('/models') && c.auth === 'Bearer gsk_e2e_test_key'));
 await settings.screenshot({ path: join(out, '2-settings-saved.png'), fullPage: true });
@@ -268,7 +279,7 @@ await settings.screenshot({ path: join(out, '2-settings-saved.png'), fullPage: t
   const options = await settings.getByTestId('model-select').locator('option').allTextContents();
   check(
     'настройки: бесплатные нейросети из коробки, модели с пометкой «бесплатно»',
-    free >= 4 && (await settings.getByText('Пробно $5', { exact: true }).count()) === 1 && (await settings.getByTestId('reset-info').count()) >= 6 && names.every((n) => n > 0) && options.some((o) => o.includes('GPT-OSS 120B') && o.includes('бесплатно')) && options[0].includes('Авто'),
+    free >= 4 && (await settings.getByText('Пробно $5', { exact: true }).count()) - (await settings.getByTestId('how-to-use').getByText('Пробно $5', { exact: true }).count()) === 1 && (await settings.getByTestId('reset-info').count()) >= 6 && names.every((n) => n > 0) && options.some((o) => o.includes('GPT-OSS 120B') && o.includes('бесплатно')) && options[0].includes('Авто'),
     `бесплатных: ${free}, моделей Groq: ${options.length - 2}`,
   );
   // Переключение на Gemini: появляется его инструкция и модели

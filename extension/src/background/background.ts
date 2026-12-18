@@ -1,3 +1,4 @@
+import { rememberReturnTab } from '@infrastructure/adapters/returnTab';
 // Service worker: координация задач, real-time записи, скриншотов и открытия гайдов.
 import { createBackgroundContainer } from '@infrastructure/container';
 import {
@@ -65,6 +66,7 @@ async function handle(message: BackgroundRequest, sender: chrome.runtime.Message
       await chrome.tabs.create({ url: chrome.runtime.getURL(GUIDES[message.guide]) });
       return null;
     case 'open-settings':
+      await rememberReturnTab();
       await chrome.runtime.openOptionsPage();
       return null;
     case 'download':

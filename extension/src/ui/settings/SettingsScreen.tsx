@@ -9,6 +9,8 @@ import { buildConfig } from '@infrastructure/config';
 import { openGuide } from '../shared/actions';
 import { Button, cx, FreeBadge, LanguageSelect, Logo, VideoTypeSelector } from '../shared/components';
 import { KeyHowTo, ModelPicker, ProviderOption } from './ModelSettings';
+import { HowToUse } from './HowToUse';
+import { goBackFromSettings } from '@infrastructure/adapters/returnTab';
 import { useContainer, useSettings } from '../shared/hooks';
 
 function Section({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
@@ -84,13 +86,6 @@ const POPUP_TAB_OPTIONS: Array<{ id: PopupTab; title: string; hint: string }> = 
   { id: 'screenshots', title: '📸 Скриншоты', hint: 'кнопка внизу — кадры с таймкодами' },
 ];
 
-/** Закрыть вкладку настроек: Chrome вернётся на соседнюю вкладку — к видео. */
-async function backToVideo(): Promise<void> {
-  const tab = await chrome.tabs.getCurrent();
-  if (tab?.openerTabId !== undefined) await chrome.tabs.update(tab.openerTabId, { active: true }).catch(() => undefined);
-  if (tab?.id !== undefined) await chrome.tabs.remove(tab.id);
-  else window.close();
-}
 
 export function SettingsScreen() {
   const { settings, loaded } = useSettings();
@@ -168,6 +163,8 @@ export function SettingsScreen() {
             <p className="text-sm text-slate-500">Бесплатно по умолчанию, мощно по желанию. Ключи хранятся только в этом браузере.</p>
           </div>
         </header>
+
+        <HowToUse />
 
         <Section icon={<span>📝</span>} title="Транскрибация">
           <Current free={draft.transcriptionProvider !== TranscriptionProvider.OPENAI_WHISPER}>
@@ -307,15 +304,17 @@ export function SettingsScreen() {
             {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} {saving ? 'Проверяем ключи…' : 'Сохранить'}
           </Button>
           {saved && (
-            <Button onClick={() => void backToVideo()}>
+            <Button onClick={() => void goBackFromSettings(true)}>
               <ArrowLeft size={16} /> Вернуться к видео
             </Button>
           )}
           <Button
+            title="Не сохранять изменения и вернуться на вкладку, с которой открыли настройки"
             onClick={() => {
               setDraft(settings);
               setErrors([]);
               setWarnings([]);
+              void goBackFromSettings(false);
             }}
           >
             Отмена
