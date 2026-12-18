@@ -114,9 +114,9 @@
 | `background/background.ts` | Service worker: принимает команды от окон, открывает настройки и инструкции, скачивание файлов |
 | `background/taskRunner.ts` | Фоновые задачи «транскрипт + конспект»: прогресс и сообщения пишутся в storage, окно может быть закрыто |
 | `background/realtime.ts` | Запись звука вкладки в реальном времени |
-| `background/podcast.ts` | Подкаст: скачивание MP3 через сервер или запись звука вкладки, сохранение в «Загрузки» |
+| `background/podcast.ts` | Подкаст: выбор способа (браузер → сервер → запись вкладки), прогресс, запасной путь, сохранение в «Загрузки» |
 | `content/content.ts` | Кнопка и боковая панель на странице видео, скриншоты |
-| `content/youtubeCaptions.ts`, `content/youtubeMainWorld.ts` | Получение субтитров изнутри страницы YouTube |
+| `content/youtubeCaptions.ts`, `content/youtubeMainWorld.ts` | Изнутри страницы YouTube: субтитры, которые загружает плеер, и звук для подкаста (перехват MediaSource, ускоренное проигрывание) |
 | `content/videoDetector.ts` | Поиск главного видео на странице |
 | `content/chunkedRecorder.ts` | Нарезка звука на фрагменты |
 | `offscreen/offscreen.ts` | Держит аудиопоток вкладки: фрагменты для real-time и целая запись для подкаста |

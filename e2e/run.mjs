@@ -110,6 +110,9 @@ const lessonFilter = [
 const videoSource = existsSync(BOLD) ? ['-f', 'lavfi', '-i', 'color=c=0x0f172a:s=1280x720:r=10:d=60', '-vf', lessonFilter] : ['-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=25:duration=60'];
 execFileSync('ffmpeg', ['-loglevel', 'error', ...videoSource.slice(0, 4), '-f', 'lavfi', '-i', 'sine=frequency=330:duration=60', ...videoSource.slice(4), '-c:v', 'libvpx', '-b:v', '300k', '-c:a', 'libopus', '-shortest', video]);
 const audio = join(tmp, 'audio.mp3');
+// Аудиодорожка для поддельного плеера YouTube, который грузит звук через MediaSource (как настоящий)
+const audioWebm = join(tmp, 'audio.webm');
+execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=520:duration=30', '-c:a', 'libopus', '-b:a', '48k', '-f', 'webm', audioWebm]);
 execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', audio]);
 
 // ---------- backend ----------
@@ -165,7 +168,43 @@ function playerResponse(id, withCaptions) {
       : {}),
   };
 }
+function msePlayerPage(id) {
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Подкаст через браузер - YouTube</title></head>
+<body style="background:#0f0f0f;color:#fff"><div id="movie_player" class="html5-video-player"><video class="html5-main-video" muted autoplay style="width:640px"></video></div>
+<h1>Подкаст через браузер</h1>
+<script>
+const player = document.getElementById('movie_player');
+const v = player.querySelector('video');
+let bytes = null;
+window.__loads = 0;
+function load() {
+  window.__loads += 1;
+  const ms = new MediaSource();
+  v.src = URL.createObjectURL(ms);
+  ms.addEventListener('sourceopen', () => {
+    const sb = ms.addSourceBuffer('audio/webm; codecs="opus"');
+    let off = 0;
+    const step = () => {
+      if (off >= bytes.byteLength) { ms.endOfStream(); return; }
+      const end = Math.min(off + 8192, bytes.byteLength);
+      sb.appendBuffer(new Uint8Array(bytes, off, end - off));
+      off = end;
+    };
+    sb.addEventListener('updateend', step);
+    step();
+  }, { once: true });
+  v.play().catch(() => {});
+}
+player.getVideoData = () => ({ video_id: '${id}' });
+player.loadVideoById = () => load();
+player.setPlaybackQualityRange = () => {};
+player.pauseVideo = () => v.pause();
+fetch('/e2e-audio.webm').then((r) => r.arrayBuffer()).then((b) => { bytes = b; load(); });
+</script></body></html>`;
+}
+
 function watchPage(id) {
+  if (id.startsWith('msepod')) return msePlayerPage(id);
   const withCaptions = !/^(nosubs|nocaps)/.test(id);
   const known = id === 'lesson0001' || id === 'capture0001' || /^(nosubs|nocaps|broken)/.test(id);
   const data = withCaptions ? { engagementPanels: [{ x: { getTranscriptEndpoint: { params: `P_${id}` } } }] } : {};
@@ -190,6 +229,7 @@ document.querySelector('.ytp-subtitles-button').addEventListener('click', (e) =>
 await context.route('https://www.youtube.com/**', async (route) => {
   const url = new URL(route.request().url());
   const id = url.searchParams.get('v') ?? '';
+  if (url.pathname === '/e2e-audio.webm') return route.fulfill({ status: 200, contentType: 'audio/webm', body: readFileSync(audioWebm) });
   if (url.pathname === '/e2e-video.webm') return route.fulfill({ status: 200, contentType: 'video/webm', body: readFileSync(video) });
   if (url.pathname === '/youtubei/v1/get_transcript') {
     const params = JSON.parse(route.request().postData() ?? '{}').params ?? '';
@@ -516,6 +556,36 @@ check('popup: экспорт Word с правильным именем файл�
     const { settings } = await chrome.storage.local.get('settings');
     await chrome.storage.local.set({ settings: { ...settings, mainActions: 'summary' } });
   });
+
+  // Подкаст через браузер: плеер YouTube сам грузит звук (через VPN браузера), сервер не участвует
+  const yt = await context.newPage();
+  watch(yt);
+  await yt.goto('https://www.youtube.com/watch?v=msepod0001');
+  await yt.waitForFunction(() => window.__loads >= 1 && document.querySelector('video').readyState >= 1);
+  await yt.bringToFront();
+  const browserStarted = Date.now();
+  const download = yt.waitForEvent('download', { timeout: 40000 });
+  await popup.evaluate(async () => {
+    const tabs = await chrome.tabs.query({ url: 'https://www.youtube.com/*' });
+    const tab = tabs.find((t) => t.url.includes('msepod0001'));
+    await chrome.runtime.sendMessage({ type: 'create-podcast', url: tab.url, title: 'Подкаст через браузер', tabId: tab.id });
+  });
+  const saved = await download;
+  const savedBytes = readFileSync(await saved.path());
+  let podcastState = null;
+  for (let i = 0; i < 50 && podcastState?.status !== 'completed'; i += 1) {
+    podcastState = await popup.evaluate(async () => (await chrome.storage.local.get('podcast:youtube_msepod0001'))['podcast:youtube_msepod0001']);
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  const restored = await yt.evaluate(() => ({ rate: document.querySelector('video').playbackRate, loads: window.__loads }));
+  check(
+    'подкаст через браузер: звук плеера YouTube сохранён целиком (байт в байт), быстрее длины видео, без сервера',
+    saved.suggestedFilename() === 'Подкаст через браузер.webm' && savedBytes.equals(readFileSync(audioWebm)) && podcastState?.method === 'browser' && podcastState?.status === 'completed' && Date.now() - browserStarted < 30000,
+    `${saved.suggestedFilename()} ${savedBytes.length}/${readFileSync(audioWebm).length} ${podcastState?.method}/${podcastState?.status} ${Date.now() - browserStarted}ms`,
+  );
+  check('подкаст через браузер: после скачивания скорость видео вернулась, плеер перезапускался с начала', restored.rate === 1 && restored.loads === 2, JSON.stringify(restored));
+  await yt.close();
+  await popup.bringToFront();
 }
 
 await popup.getByRole('tab', { name: /История/ }).click();

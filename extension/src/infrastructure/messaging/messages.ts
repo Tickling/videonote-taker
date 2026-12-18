@@ -47,8 +47,9 @@ export type BackgroundRequest =
 export interface PodcastState {
   noteId: string;
   status: 'running' | 'recording' | 'completed' | 'failed';
-  /** server — быстро через локальный сервер (MP3); recording — запись звука вкладки в реальном времени */
-  method: 'server' | 'recording';
+  /** browser — звук скачивает сам плеер YouTube (через VPN браузера); server — локальный сервер (MP3);
+   *  recording — запись звука вкладки в реальном времени */
+  method: 'browser' | 'server' | 'recording';
   progress: number;
   stage: string;
   etaSeconds?: number;
@@ -81,7 +82,10 @@ export type OffscreenEvent =
   | { type: 'realtime-error'; tabId: number; message: string }
   | { type: 'podcast-recorded'; tabId: number; noteId: string; url: string; fileName: string; size: number }
   | { type: 'podcast-record-error'; tabId: number; noteId: string; message: string }
-  | { type: 'podcast-video-ended' };
+  | { type: 'podcast-video-ended' }
+  | { type: 'podcast-browser-progress'; noteId: string; currentTime: number; duration: number; bytes: number }
+  | { type: 'podcast-browser-done'; noteId: string; fileName: string; size: number }
+  | { type: 'podcast-browser-error'; noteId: string; message: string };
 
 /** Команды для offscreen-документа. */
 export type OffscreenCommand =
@@ -98,7 +102,10 @@ export type ContentCommand =
   | { type: 'start-element-recording'; chunkSeconds: number }
   | { type: 'stop-element-recording' }
   | { type: 'extract-youtube-captions'; videoId: string; language: string }
-  | { type: 'podcast-play-from-start' };
+  | { type: 'podcast-play-from-start' }
+  | { type: 'podcast-capture-start'; noteId: string; fileBase: string }
+  | { type: 'podcast-capture-stop'; noteId: string }
+  | { type: 'podcast-capture-download-again'; noteId: string };
 
 export interface VideoState {
   url: string;

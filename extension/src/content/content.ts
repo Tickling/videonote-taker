@@ -214,10 +214,82 @@ chrome.runtime.onMessage.addListener((message: ContentCommand, _sender, sendResp
       sendResponse(true);
       return false;
     }
+    case 'podcast-capture-start': {
+      // Только если во вкладке открыто то же видео, что и в окне расширения
+      const same = VideoUrl.tryCreate(location.href)?.getKey() === message.noteId;
+      if (same) startAudioCapture(message.noteId, message.fileBase);
+      sendResponse(same);
+      return false;
+    }
+    case 'podcast-capture-stop':
+      window.postMessage({ source: 'vnt-content', type: 'podcast-capture-stop', id: message.noteId }, location.origin);
+      return false;
+    case 'podcast-capture-download-again': {
+      const saved = capturedFiles.get(message.noteId);
+      if (saved) saveBlobUrl(saved.url, saved.fileName);
+      sendResponse(saved !== undefined);
+      return false;
+    }
     case 'stop-element-recording':
       elementRecorder?.stop();
       elementRecorder = null;
       return false;
+  }
+});
+
+// ---------- Подкаст через браузер ----------
+// Звук собирает скрипт страницы (youtubeMainWorld.ts); здесь — склеиваем и сохраняем файл в «Загрузки».
+const capturedFiles = new Map<string, { url: string; fileName: string }>();
+const captureNames = new Map<string, string>();
+
+function saveBlobUrl(url: string, fileName: string): void {
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  a.style.display = 'none';
+  document.documentElement.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+function startAudioCapture(noteId: string, fileBase: string): void {
+  captureNames.set(noteId, fileBase);
+  window.postMessage({ source: 'vnt-content', type: 'podcast-capture-start', id: noteId }, location.origin);
+}
+
+interface CaptureEvent {
+  source: 'vnt-main';
+  type: 'podcast-capture-progress' | 'podcast-capture-done' | 'podcast-capture-error';
+  id: string;
+  currentTime?: number;
+  duration?: number;
+  bytes?: number;
+  mime?: string;
+  chunks?: ArrayBuffer[];
+  message?: string;
+}
+
+window.addEventListener('message', (event: MessageEvent<CaptureEvent>) => {
+  if (event.source !== window || event.data?.source !== 'vnt-main') return;
+  const data = event.data;
+  if (!captureNames.has(data.id)) return;
+  if (data.type === 'podcast-capture-progress') {
+    void chrome.runtime.sendMessage({ type: 'podcast-browser-progress', noteId: data.id, currentTime: data.currentTime ?? 0, duration: data.duration ?? 0, bytes: data.bytes ?? 0 });
+  } else if (data.type === 'podcast-capture-error') {
+    captureNames.delete(data.id);
+    void chrome.runtime.sendMessage({ type: 'podcast-browser-error', noteId: data.id, message: data.message ?? 'Не удалось скачать звук.' });
+  } else if (data.type === 'podcast-capture-done') {
+    const base = captureNames.get(data.id) ?? 'podcast';
+    captureNames.delete(data.id);
+    const mime = data.mime ?? 'audio/webm';
+    const blob = new Blob(data.chunks ?? [], { type: mime.split(';')[0] });
+    const fileName = `${base}.${/webm/i.test(mime) ? 'webm' : 'm4a'}`;
+    const old = capturedFiles.get(data.id);
+    if (old) URL.revokeObjectURL(old.url);
+    const url = URL.createObjectURL(blob);
+    capturedFiles.set(data.id, { url, fileName });
+    saveBlobUrl(url, fileName);
+    void chrome.runtime.sendMessage({ type: 'podcast-browser-done', noteId: data.id, fileName, size: blob.size });
   }
 });
 

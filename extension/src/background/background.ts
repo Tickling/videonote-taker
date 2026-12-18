@@ -93,7 +93,7 @@ function isBackgroundRequest(message: unknown): message is BackgroundRequest {
 function isOffscreenEvent(message: unknown): message is OffscreenEvent {
   if (typeof message !== 'object' || message === null || !('type' in message)) return false;
   const type = (message as { type: unknown }).type;
-  return ['realtime-chunk', 'realtime-chunk-start', 'realtime-error', 'podcast-recorded', 'podcast-record-error', 'podcast-video-ended'].includes(type as string);
+  return ['realtime-chunk', 'realtime-chunk-start', 'realtime-error', 'podcast-recorded', 'podcast-record-error', 'podcast-video-ended', 'podcast-browser-progress', 'podcast-browser-done', 'podcast-browser-error'].includes(type as string);
 }
 
 chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
@@ -101,6 +101,9 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) =>
     if (message.type === 'podcast-recorded') void podcasts.onRecorded(message);
     else if (message.type === 'podcast-record-error') void podcasts.onRecordError(message);
     else if (message.type === 'podcast-video-ended') void podcasts.onVideoEnded(sender.tab?.id);
+    else if (message.type === 'podcast-browser-progress') void podcasts.onBrowserProgress(message);
+    else if (message.type === 'podcast-browser-done') void podcasts.onBrowserDone(message);
+    else if (message.type === 'podcast-browser-error') void podcasts.onBrowserError(message);
     else if (message.type === 'realtime-chunk') realtime.onChunk(message);
     else if (message.type === 'realtime-chunk-start') void realtime.onChunkStart(message.tabId, message.seq);
     else void realtime.onError(message.tabId, message.message);

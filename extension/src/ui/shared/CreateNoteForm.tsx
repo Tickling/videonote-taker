@@ -167,7 +167,7 @@ export function PodcastStatus({ state, onRetry, onRecord, onStop, onDownloadAgai
               <FolderOpen size={12} /> Показать в папке
             </Button>
           )}
-          {state.method === 'server' && (
+          {state.method !== 'recording' && (
             <Button size="sm" variant="ghost" onClick={onDownloadAgain}>
               Скачать ещё раз
             </Button>

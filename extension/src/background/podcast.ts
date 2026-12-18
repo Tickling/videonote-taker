@@ -1,7 +1,10 @@
 // Подкаст: вся аудиодорожка видео одним файлом.
-// Быстро — через локальный сервер (yt-dlp → MP3). Без сервера — запись звука вкладки в реальном времени.
+// 1) На вкладке YouTube — через браузер: плеер сам скачивает звук (через VPN браузера), мы его сохраняем.
+// 2) Иначе или если не вышло — через локальный сервер (yt-dlp → MP3; системный VPN сервер находит сам).
+// 3) Без сервера — запись звука вкладки в реальном времени.
 import type { IBackendClient } from '@domain/ports/IBackendClient';
 import type { ILogger } from '@domain/ports/ILogger';
+import { VideoPlatform } from '@domain/valueObjects/VideoPlatform';
 import { VideoUrl } from '@domain/valueObjects/VideoUrl';
 import { buildConfig } from '@infrastructure/config';
 import { podcastKey, type ContentCommand, type OffscreenCommand, type PodcastState, type VideoState } from '@infrastructure/messaging/messages';
@@ -9,11 +12,29 @@ import { toErrorPayload } from './taskRunner';
 import { ensureOffscreen } from './realtime';
 
 const POLL_MS = 1500;
+/** Если плеер за это время не отдал ни байта звука — переходим на сервер. */
+export const BROWSER_START_TIMEOUT_MS = 30_000;
+/** Звук перестал поступать дольше этого — тоже переходим на сервер. */
+export const BROWSER_STALL_TIMEOUT_MS = 60_000;
+
+type Params = { url: string; title?: string; tabId?: number };
+
+interface BrowserJob {
+  params: Params & { tabId: number };
+  started: number;
+  bytes: number;
+  lastChange: number;
+  watchdog: ReturnType<typeof setInterval>;
+}
 
 /** Имя файла без запрещённых в Windows/macOS символов. */
 export function safeFileName(title: string, extension: string): string {
   const clean = title.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
   return `${clean || 'podcast'}.${extension}`;
+}
+
+function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
 function clock(seconds: number): string {
@@ -36,22 +57,112 @@ export const VPN_ONLY_IN_BROWSER =
 
 export class PodcastRunner {
   private readonly recordings = new Map<number, { noteId: string; timer: ReturnType<typeof setInterval> }>();
+  private readonly browserJobs = new Map<string, BrowserJob>();
 
   constructor(
     private readonly backend: IBackendClient,
     private readonly logger: ILogger,
   ) {}
 
-  /** Быстрый путь: сервер скачивает аудио в MP3, расширение сохраняет файл в «Загрузки». */
-  async create(params: { url: string; title?: string; tabId?: number }): Promise<string> {
-    const noteId = new VideoUrl(params.url).getKey();
-    const base = { noteId, method: 'server' as const, ...(params.tabId !== undefined ? { tabId: params.tabId } : {}) };
+  /** На вкладке YouTube — через браузер, иначе через сервер. */
+  async create(params: Params): Promise<string> {
+    const url = new VideoUrl(params.url);
+    const noteId = url.getKey();
+    const tab = params.tabId !== undefined ? { tabId: params.tabId } : {};
+    if (params.tabId !== undefined && !buildConfig.storeBuild && url.getPlatform() === VideoPlatform.YOUTUBE) {
+      const started = await this.startBrowser({ ...params, tabId: params.tabId }, noteId);
+      if (started) return noteId;
+    }
+    const base = { noteId, method: 'server' as const, ...tab };
     await this.set({ ...base, status: 'running', progress: 1, stage: 'Подключаемся к серверу…' });
     void this.runServer(params, base).catch((error: unknown) => this.logger.error('podcast failed', { error: String(error) }));
     return noteId;
   }
 
-  private async runServer(params: { url: string; tabId?: number }, base: Pick<PodcastState, 'noteId' | 'method' | 'tabId'>): Promise<void> {
+  private async startBrowser(params: Params & { tabId: number }, noteId: string): Promise<boolean> {
+    this.dropBrowserJob(noteId);
+    const fileBase = safeFileName(params.title ?? 'podcast', 'x').slice(0, -2);
+    const ok = await chrome.tabs.sendMessage(params.tabId, { type: 'podcast-capture-start', noteId, fileBase } satisfies ContentCommand).catch(() => false);
+    if (ok !== true) return false;
+    const now = Date.now();
+    const job: BrowserJob = { params, started: now, bytes: 0, lastChange: now, watchdog: setInterval(() => void this.checkBrowser(noteId), 5000) };
+    this.browserJobs.set(noteId, job);
+    await this.set({ noteId, method: 'browser', tabId: params.tabId, status: 'running', progress: 1, stage: 'Скачиваем звук через браузер…' });
+    return true;
+  }
+
+  private async checkBrowser(noteId: string): Promise<void> {
+    const job = this.browserJobs.get(noteId);
+    if (!job) return;
+    const idle = Date.now() - job.lastChange;
+    if (job.bytes === 0 && idle > BROWSER_START_TIMEOUT_MS) await this.browserToServer(noteId, 'плеер не начал отдавать звук');
+    else if (job.bytes > 0 && idle > BROWSER_STALL_TIMEOUT_MS) await this.browserToServer(noteId, 'звук перестал поступать');
+  }
+
+  private dropBrowserJob(noteId: string): BrowserJob | undefined {
+    const job = this.browserJobs.get(noteId);
+    if (job) clearInterval(job.watchdog);
+    this.browserJobs.delete(noteId);
+    return job;
+  }
+
+  /** Браузерный способ не сработал — тот же подкаст через сервер. */
+  private async browserToServer(noteId: string, reason: string): Promise<void> {
+    const job = this.dropBrowserJob(noteId);
+    if (!job) return;
+    this.logger.warn('browser podcast failed, falling back to server', { reason });
+    void chrome.tabs.sendMessage(job.params.tabId, { type: 'podcast-capture-stop', noteId } satisfies ContentCommand).catch(() => undefined);
+    const base = { noteId, method: 'server' as const, tabId: job.params.tabId };
+    await this.set({ ...base, status: 'running', progress: 1, stage: `Через браузер не вышло (${reason}) — пробуем через сервер…` });
+    await this.runServer(job.params, base);
+  }
+
+  async onBrowserProgress(event: { noteId: string; currentTime: number; duration: number; bytes: number }): Promise<void> {
+    const job = this.browserJobs.get(event.noteId);
+    if (!job) return;
+    if (event.bytes > job.bytes) {
+      job.bytes = event.bytes;
+      job.lastChange = Date.now();
+    }
+    const progress = event.duration > 0 ? Math.min(99, Math.max(1, (event.currentTime / event.duration) * 100)) : 1;
+    const elapsed = (Date.now() - job.started) / 1000;
+    const eta = progress > 3 && event.duration > 0 ? Math.round((elapsed * (100 - progress)) / progress) : undefined;
+    const mb = (event.bytes / 1024 / 1024).toFixed(1);
+    await this.set({
+      noteId: event.noteId,
+      method: 'browser',
+      tabId: job.params.tabId,
+      status: 'running',
+      progress,
+      stage: event.duration > 0 ? `Скачиваем звук через браузер: ${clock(event.currentTime)} из ${clock(event.duration)} · ${mb} МБ` : 'Скачиваем звук через браузер…',
+      ...(eta !== undefined ? { etaSeconds: eta } : {}),
+    });
+  }
+
+  async onBrowserDone(event: { noteId: string; fileName: string; size: number }): Promise<void> {
+    const job = this.dropBrowserJob(event.noteId);
+    if (!job) return;
+    const downloadId = await this.findDownload(event.fileName);
+    await this.set({ noteId: event.noteId, method: 'browser', tabId: job.params.tabId, status: 'completed', progress: 100, stage: 'Готово', fileName: event.fileName, ...(downloadId !== undefined ? { downloadId } : {}) });
+  }
+
+  async onBrowserError(event: { noteId: string; message: string }): Promise<void> {
+    if (this.browserJobs.has(event.noteId)) await this.browserToServer(event.noteId, lowerFirst(event.message.replace(/[.!]$/, '')));
+  }
+
+  /** Файл сохранила сама страница — находим его в загрузках, чтобы работала «Показать в папке». */
+  private async findDownload(fileName: string): Promise<number | undefined> {
+    const stem = fileName.replace(/\.[^.]+$/, '');
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const items = await chrome.downloads.search({ orderBy: ['-startTime'], limit: 10 }).catch(() => []);
+      const found = items.find((item) => (item.filename.split(/[\\/]/).pop() ?? '').startsWith(stem));
+      if (found) return found.id;
+      await new Promise((r) => setTimeout(r, 400));
+    }
+    return undefined;
+  }
+
+  private async runServer(params: Params, base: Pick<PodcastState, 'noteId' | 'method' | 'tabId'>): Promise<void> {
     const canRecord = params.tabId !== undefined;
     const needServer = (): Promise<void> =>
       this.set({ ...base, status: 'failed', progress: 0, stage: 'Нужен сервер', canRecord, error: { code: 'PODCAST_NEEDS_SERVER', message: NEEDS_SERVER } });
@@ -90,6 +201,14 @@ export class PodcastRunner {
   /** Скачать готовый файл ещё раз (сервер хранит его час), иначе — сделать заново. */
   async downloadAgain(noteId: string): Promise<void> {
     const state = (await chrome.storage.local.get(podcastKey(noteId)))[podcastKey(noteId)] as PodcastState | undefined;
+    if (state?.method === 'browser' && state.tabId !== undefined) {
+      const ok = await chrome.tabs.sendMessage(state.tabId, { type: 'podcast-capture-download-again', noteId } satisfies ContentCommand).catch(() => false);
+      if (ok === true) {
+        const downloadId = state.fileName ? await this.findDownload(state.fileName) : undefined;
+        await this.set({ ...state, ...(downloadId !== undefined ? { downloadId } : {}) });
+        return;
+      }
+    }
     if (state?.serverJobId) {
       try {
         const job = await this.backend.getPodcastStatus(state.serverJobId);
