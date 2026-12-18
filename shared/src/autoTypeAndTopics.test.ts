@@ -213,6 +213,23 @@ describe('прогресс и оставшееся время', () => {
     expect(updates.at(-1)).toMatchObject({ done: 13, eta: 0 });
   });
 
+  it('with a typical provider speed the ETA is shown right away, before own statistics', async () => {
+    const updates: Array<number | undefined> = [];
+    const segments = Array.from({ length: 200 }, (_, i) => ({ start: i * 30, text: `Фраза номер ${i} `.repeat(20) }));
+    await summarizeTranscript(async () => JSON.stringify({ shortResume: 'S', ideas: ['I'], topic: 'T' }), {
+      segments,
+      videoType: 'educational',
+      language: 'ru',
+      maxCharsPerRequest: 10_000,
+      parallel: 4,
+      secondsPerStep: 60,
+      now: () => 0,
+      onProgress: (_d, _t, eta) => updates.push(eta),
+    });
+    expect(updates[0]).toBeGreaterThan(0);
+    expect(updates.at(-1)).toBe(0);
+  });
+
   it('пишет части в несколько потоков и сохраняет их порядок', async () => {
     const lanes = new Set<number | undefined>();
     let inFlight = 0;

@@ -41,6 +41,11 @@ export interface SummarizeOptions {
   now?: () => number;
   /** Сколько частей писать одновременно (по одному потоку на lane). По умолчанию 1. */
   parallel?: number;
+  /**
+   * Типичное время одного запроса у провайдера (с учётом лимитов). Если задано, оценка
+   * времени показывается сразу, пока не накопилась фактическая скорость.
+   */
+  secondsPerStep?: number;
 }
 
 export interface SummarizeResult extends RawSummary {
@@ -84,7 +89,11 @@ function progressTracker(total: number, options: SummarizeOptions): { report: ()
     const done = finished.length;
     let eta: number | undefined;
     if (done >= total) eta = 0;
-    else if (done > 0 && t - started >= ETA_WARMUP_MS) {
+    else if (options.secondsPerStep && (done === 0 || t - started < ETA_WARMUP_MS)) {
+      // Пока нет своей статистики — по типичной скорости провайдера
+      const lanes = Math.max(1, options.parallel ?? 1);
+      eta = Math.round(((total - done) * options.secondsPerStep) / lanes);
+    } else if (done > 0 && t - started >= ETA_WARMUP_MS) {
       const windowStart = Math.max(started, t - ETA_WINDOW_MS);
       const recent = finished.filter((f) => f > windowStart).length;
       // Нет готовых шагов в окне — темп не меньше среднего за всё время

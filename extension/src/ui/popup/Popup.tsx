@@ -10,7 +10,7 @@ import { PLATFORM_LABELS, VIDEO_TYPE_LABELS } from '@infrastructure/exporters/la
 import { sendToBackground, type RealtimeState } from '@infrastructure/messaging/messages';
 import { startCreateNote, startSummary } from '../shared/actions';
 import { Button, cx, GroqOnboarding, Header, Tabs } from '../shared/components';
-import { CreateNoteForm } from '../shared/CreateNoteForm';
+import { CreateNoteForm, transcriptHints } from '../shared/CreateNoteForm';
 import { useContainer, useNote, useNotesList, useRealtime, useSettings, useTask } from '../shared/hooks';
 import { NoteMeta, NoteView } from '../shared/NoteView';
 
@@ -67,7 +67,7 @@ function NewNoteScreen() {
   if (!loaded) return null;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="space-y-3 p-4">
+      <div className="min-h-0 shrink space-y-3 overflow-y-auto p-4">
         {!hasAnySummaryKey(settings) && <GroqOnboarding />}
         <div>
           <label className="relative block">
@@ -95,6 +95,7 @@ function NewNoteScreen() {
           </label>
         </div>
         <CreateNoteForm
+          {...transcriptHints(note)}
           videoType={vt}
           onVideoTypeChange={setVideoType}
           language={lang}
@@ -121,7 +122,7 @@ function NewNoteScreen() {
         />
       </div>
       {note && (note.transcript.segments.length > 0 || note.summary || note.screenshots.length > 0) && (
-        <div className="flex min-h-0 flex-1 flex-col border-t border-slate-100">
+        <div className="flex min-h-[200px] flex-1 flex-col border-t border-slate-100">
           <div className="px-4 pt-3">
             <p className="truncate text-sm font-semibold text-slate-900" title={note.title}>
               {note.title}

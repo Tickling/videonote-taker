@@ -8,6 +8,9 @@ import { summaryApiKey, type UserSettings } from '@domain/valueObjects/UserSetti
 
 type Services = Partial<Record<SummaryProvider, ISummaryService>>;
 
+/** Ошибки провайдера, при которых конспект продолжает следующий бесплатный (ключ неверный — нет: о нём надо сказать) */
+const SWITCH_ON = new Set(['RATE_LIMITED', 'PROVIDER_UNAVAILABLE', 'SUMMARIZATION_FAILED']);
+
 /**
  * Стратегия: провайдер, выбранный в настройках (по умолчанию бесплатный Groq). Если у него
  * кончился бесплатный лимит, конспект продолжает следующий бесплатный провайдер, для которого
@@ -51,7 +54,7 @@ export class SummaryServiceFactory {
           } catch (error) {
             // На другой провайдер переходим при лимите или если провайдер недоступен (страна);
             // прочие ошибки показываем как есть
-            if (!(error instanceof DomainError) || (error.code !== 'RATE_LIMITED' && error.code !== 'PROVIDER_UNAVAILABLE')) throw error;
+            if (!(error instanceof DomainError) || !SWITCH_ON.has(error.code)) throw error;
             logger?.warn('provider rate limited, switching', { from: provider });
             lastError = error;
           }

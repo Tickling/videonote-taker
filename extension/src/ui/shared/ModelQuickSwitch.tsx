@@ -4,6 +4,7 @@ import type { SummaryProvider } from '@domain/valueObjects/Providers';
 import { selectedModel, summaryApiKey } from '@domain/valueObjects/UserSettings';
 import { openSettings } from './actions';
 import { ResetInfo } from './components';
+import { ProviderAdvice } from './ProviderAdvice';
 import { useContainer, useSettings } from './hooks';
 
 const ADD = '__add__';
@@ -13,7 +14,7 @@ const TAG = { free: 'бесплатно', trial: 'пробно $5', paid: 'пл�
  * Быстрое переключение нейросети прямо у кнопки «Создать конспект»: все провайдеры, для
  * которых есть ключ, и их модели. Бесплатные помечены. Выбор сразу сохраняется в настройках.
  */
-export function ModelQuickSwitch() {
+export function ModelQuickSwitch({ transcriptChars, durationSec }: { transcriptChars?: number; durationSec?: number } = {}) {
   const { settings, loaded } = useSettings();
   const { settings: repo } = useContainer();
   if (!loaded) return null;
@@ -66,6 +67,16 @@ export function ModelQuickSwitch() {
         <ResetInfo info={currentInfo} compact />
       </div>
     )}
+    {transcriptChars ? (
+      <div className="pt-1.5">
+        <ProviderAdvice
+          settings={settings}
+          chars={transcriptChars}
+          {...(durationSec ? { durationSec } : {})}
+          onChoose={(provider) => void repo.save({ ...settings, summaryProvider: provider })}
+        />
+      </div>
+    ) : null}
     </div>
   );
 }

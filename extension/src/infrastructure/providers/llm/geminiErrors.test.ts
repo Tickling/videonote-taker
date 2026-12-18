@@ -67,4 +67,36 @@ describe('Gemini errors', () => {
     const summary = await service.generate(lesson(), VideoType.EDUCATIONAL);
     expect(summary.provider).toBe(SummaryProvider.GROQ);
   });
+
+  it('skips voice-only models from the API list (native-audio) and writes with a text model', async () => {
+    const tried: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith('/models')) {
+          // Порядок как у Google: голосовая модель по алфавиту раньше текстовых
+          const ids = ['models/gemini-2.5-flash-native-audio-latest', 'models/gemini-2.5-flash-preview-tts', 'models/gemini-3-flash'];
+          return new Response(JSON.stringify({ object: 'list', data: ids.map((id) => ({ id, object: 'model' })) }), { status: 200, headers: { 'content-type': 'application/json' } });
+        }
+        const model = (JSON.parse(String(init?.body)) as { model: string }).model;
+        tried.push(model);
+        if (model.includes('native-audio') || model === 'gemini-flash-latest') {
+          return geminiError(`models/${model} only supports real-time bidirectional streaming via WebSocket (bidiGenerateContent).`, 'INVALID_ARGUMENT');
+        }
+        const content = JSON.stringify({ shortResume: 'Кратко о нефти', keyPoints: [], ideas: ['Идея'], quotes: [], conclusions: [], topics: [] });
+        return new Response(JSON.stringify({ id: '1', object: 'chat.completion', created: 1, model, choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content } }] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }),
+    );
+    const provider = new OpenAICompatibleSummaryProvider(providerInfo(SummaryProvider.GEMINI), settings, silentLogger);
+    const summary = await provider.generate(lesson(), VideoType.EDUCATIONAL);
+    expect(summary.shortResume).toContain('Кратко о нефти');
+    expect(tried).not.toContain('gemini-2.5-flash-native-audio-latest');
+    expect(tried).not.toContain('gemini-2.5-flash-preview-tts');
+    expect(tried[0]).toBe('gemini-flash-latest'); // псевдоним самой новой Flash — первым
+    expect(summary.model).toBe('gemini-2.5-flash');
+  });
 });

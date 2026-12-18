@@ -1,5 +1,7 @@
 import { Mic, Sparkles, Square } from 'lucide-react';
 import type { VideoType } from '@domain/valueObjects/VideoType';
+import type { VideoNote } from '@domain/entities/VideoNote';
+import { promptChars } from '@application/services/SummaryEstimate';
 import type { RealtimeState, TaskState } from '@infrastructure/messaging/messages';
 import { Button, ErrorBanner, LanguageSelect, ProgressBar, VideoTypeSelector } from './components';
 import { ModelQuickSwitch } from './ModelQuickSwitch';
@@ -16,6 +18,15 @@ interface Props {
   startError: { code: string; message: string } | null;
   realtime?: { state: RealtimeState | null; onStart: () => void; onStop: () => void; available: boolean };
   compact?: boolean;
+  /** Длина транскрипта (символов) и видео — для оценки «что быстрее» */
+  transcriptChars?: number;
+  durationSec?: number;
+}
+
+/** Подсказки для оценки времени: длина транскрипта заметки, если он уже есть. */
+export function transcriptHints(note: VideoNote | null): { transcriptChars?: number; durationSec?: number } {
+  if (!note || note.transcript.segments.length === 0) return {};
+  return { transcriptChars: promptChars(note.transcript), ...(note.transcript.totalDuration ? { durationSec: note.transcript.totalDuration } : {}) };
 }
 
 /** Общий блок: тип видео, язык, «Создать конспект», прогресс и ошибки. */
@@ -32,7 +43,7 @@ export function CreateNoteForm(p: Props) {
           <Sparkles size={16} /> {p.hasNote ? 'Обновить конспект' : 'Создать конспект'}
         </Button>
       </div>
-      <ModelQuickSwitch />
+      <ModelQuickSwitch {...(p.transcriptChars ? { transcriptChars: p.transcriptChars } : {})} {...(p.durationSec ? { durationSec: p.durationSec } : {})} />
       {p.realtime?.available && (
         <Button
           className="w-full"

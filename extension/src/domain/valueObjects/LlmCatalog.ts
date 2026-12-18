@@ -45,6 +45,8 @@ export interface LlmProviderInfo {
   discoverModels: boolean;
   /** Какие модели из списка API годятся (например, только «:free» у OpenRouter) */
   modelFilter?: RegExp;
+  /** Пробовать модели каталога, даже если их нет в списке API (псевдонимы вроде «gemini-flash-latest») */
+  keepPreferred?: boolean;
   /** Убрать префикс из id моделей в списке API (Gemini отдаёт «models/gemini-…») */
   stripModelPrefix?: string;
   /** Символов транскрипта на один запрос — зависит от лимита токенов в минуту */
@@ -52,6 +54,10 @@ export interface LlmProviderInfo {
   maxOutputTokens: number;
   /** Сколько частей длинного видео писать одновременно */
   maxParallel: number;
+  /** Типичное время одного запроса на поток, сек (с учётом лимита токенов в минуту) — для оценки */
+  secondsPerRequest: number;
+  /** Сколько запросов в день даёт бесплатный тариф (если это ограничивает длинные видео) */
+  dailyRequests?: number;
 }
 
 export const LLM_CATALOG: readonly LlmProviderInfo[] = [
@@ -82,6 +88,7 @@ export const LLM_CATALOG: readonly LlmProviderInfo[] = [
     maxCharsPerRequest: 10_000,
     maxOutputTokens: 3_500,
     maxParallel: 4,
+    secondsPerRequest: 60,
   },
   {
     id: SummaryProvider.GEMINI,
@@ -98,17 +105,23 @@ export const LLM_CATALOG: readonly LlmProviderInfo[] = [
     keyUrl: 'https://aistudio.google.com/apikey',
     steps: ['Откройте aistudio.google.com/apikey и войдите в аккаунт Google', 'Нажмите «Create API key», скопируйте ключ (начинается с AIza или AQ.)', 'Вставьте ключ сюда и нажмите «Сохранить». Карта не нужна'],
     models: [
-      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', note: 'лучшее качество' },
-      { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite', note: 'быстрее, больше лимит' },
+      { id: 'gemini-flash-latest', label: 'Gemini Flash (самая новая)', note: 'лучшее качество' },
+      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
+      { id: 'gemini-flash-lite-latest', label: 'Gemini Flash-Lite (самая новая)', note: 'быстрее, больше лимит' },
+      { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite' },
       { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
     ],
     discoverModels: true,
-    modelFilter: /^gemini-[\d.]+-(flash|pro)/,
+    keepPreferred: true,
+    // Только текстовые Flash/Pro; голосовые, картинки и пр. отсекает isChatModel
+    modelFilter: /^gemini-([\d.]+-)?(flash|pro)/,
     stripModelPrefix: 'models/',
     // Окно 1 млн токенов: 5-часовое видео — 2 части вместо 30+
     maxCharsPerRequest: 200_000,
     maxOutputTokens: 8_000,
     maxParallel: 2,
+    secondsPerRequest: 50,
+    dailyRequests: 250,
   },
   {
     id: SummaryProvider.OPENROUTER,
@@ -136,6 +149,8 @@ export const LLM_CATALOG: readonly LlmProviderInfo[] = [
     maxCharsPerRequest: 40_000,
     maxOutputTokens: 4_000,
     maxParallel: 2,
+    secondsPerRequest: 40,
+    dailyRequests: 50,
   },
   {
     id: SummaryProvider.CEREBRAS,
@@ -161,6 +176,7 @@ export const LLM_CATALOG: readonly LlmProviderInfo[] = [
     maxCharsPerRequest: 16_000,
     maxOutputTokens: 4_000,
     maxParallel: 3,
+    secondsPerRequest: 15,
   },
   {
     id: SummaryProvider.MISTRAL,
@@ -185,6 +201,7 @@ export const LLM_CATALOG: readonly LlmProviderInfo[] = [
     maxCharsPerRequest: 60_000,
     maxOutputTokens: 4_000,
     maxParallel: 2,
+    secondsPerRequest: 20,
   },
   {
     id: SummaryProvider.OPENAI_GPT4O,
@@ -208,6 +225,7 @@ export const LLM_CATALOG: readonly LlmProviderInfo[] = [
     maxCharsPerRequest: 80_000,
     maxOutputTokens: 6_000,
     maxParallel: 1,
+    secondsPerRequest: 30,
   },
 ];
 

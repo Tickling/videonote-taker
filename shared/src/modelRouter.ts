@@ -83,7 +83,13 @@ export class ModelRouter {
    * Пробует модели по порядку: пропускает недоступные и «остывающие» после лимита.
    * attempt бросает SkipModelError для недоступной модели; rateLimit(e) распознаёт 429.
    */
-  async run<T>(order: readonly string[], attempt: (model: string) => Promise<T>, rateLimit: (error: unknown) => RateLimitInfo | null): Promise<T> {
+  async run<T>(
+    order: readonly string[],
+    attempt: (model: string) => Promise<T>,
+    rateLimit: (error: unknown) => RateLimitInfo | null,
+    /** Сообщить пользователю, что ждём окончания лимита */
+    onWait?: (ms: number) => void,
+  ): Promise<T> {
     let lastError: unknown = null;
     for (;;) {
       const live = order.filter((m) => !this.skipped.has(m));
@@ -109,6 +115,7 @@ export class ModelRouter {
       if (wait > this.maxWaitMs) {
         throw new RateLimitExhaustedError(wait, waiting.every((m) => this.cooldown.get(m)?.daily));
       }
+      onWait?.(wait);
       await this.sleep(wait);
     }
   }

@@ -94,3 +94,16 @@ describe('ModelRouter', () => {
     await expect(router.run(['ok'], async () => { throw new Error('boom'); }, rateLimit)).rejects.toThrow('boom');
   });
 });
+
+describe('ModelRouter onWait', () => {
+  it('tells how long it waits for a limit', async () => {
+    const c = clock();
+    const waits: number[] = [];
+    let n = 0;
+    await new ModelRouter(c).run(['a'], async () => {
+      if (n++ === 0) throw new Limit('try again in 25s');
+      return 'ok';
+    }, rateLimit, (ms) => waits.push(ms));
+    expect(waits).toEqual([25_000]);
+  });
+});

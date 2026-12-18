@@ -13,7 +13,13 @@ export const GROQ_MODEL_PREFERENCE = [
 ];
 
 // Не чат-модели (распознавание речи, модерация, синтез речи, агенты)
-const NOT_CHAT = /whisper|guard|tts|playai|orpheus|safeguard|compound|distil|embed/i;
+// Gemini: голосовые (native-audio, live), картинки, видео, агенты — не пишут текст через chat/completions
+const NOT_CHAT = /whisper|guard|tts|playai|orpheus|safeguard|compound|distil|embed|audio|live|image|imagen|veo|computer-use|robotics|learnlm|aqa|gemma|nano-banana/i;
+
+/** Подходит ли модель для текста (чат). */
+export function isChatModel(model: string): boolean {
+  return !NOT_CHAT.test(model);
+}
 
 /** Кандидаты в порядке попытки: предпочтительные из доступных, затем прочие чат-модели. */
 export function rankModels(preference: readonly string[], available: readonly string[] | null): string[] {
@@ -33,7 +39,12 @@ export function reasoningParams(model: string): Record<string, string> {
 /** Ошибка API означает «этой модели нет / она отключена» — стоит попробовать следующую. */
 export function isModelUnavailable(status: number | undefined, message: string): boolean {
   if (status === 404) return true;
-  return status === 400 && /model.*(decommission|deprecat|not found|does not exist|not supported)/i.test(message);
+  if (status !== 400 && status !== 403) return false;
+  return (
+    /model.*(decommission|deprecat|not found|does not exist|not supported)/i.test(message) ||
+    // Gemini: «models/… only supports real-time … (bidiGenerateContent)», «… is not supported for generateContent»
+    /only supports|is not supported for|not supported by this model|does not support (generateContent|this method|chat)|not found for API version|bidiGenerateContent/i.test(message)
+  );
 }
 
 /** Модели без JSON-режима отвечают 400 на response_format — тогда повторяем без него. */

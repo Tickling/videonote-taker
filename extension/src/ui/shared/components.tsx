@@ -173,7 +173,9 @@ export function ProgressBar({ progress, stage, etaSeconds, etaAt }: { progress: 
     <div className="space-y-1.5" role="status" aria-live="polite">
       <div className="flex items-center gap-2 text-sm text-slate-600">
         {left === undefined ? (
-          <Loader2 size={14} className="shrink-0 animate-spin text-orange-500" />
+          <span className="flex shrink-0 items-center gap-1 text-xs text-slate-400">
+            <Loader2 size={14} className="animate-spin text-orange-500" /> считаем время…
+          </span>
         ) : (
           <span className="shrink-0 rounded-md bg-orange-50 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-orange-700" title="Оценка по скорости уже готовых частей">
             {left > 0 ? `осталось ${formatEta(left)}` : 'почти готово'}
@@ -200,15 +202,29 @@ const ERROR_ACTIONS: Record<string, Array<{ label: string; run: () => void }>> =
     { label: '📖 Как получить ключ', run: () => openGuide('openai') },
   ],
   BACKEND_UNAVAILABLE: [{ label: '⚙️ Адрес сервера', run: openSettings }],
+  PROVIDER_UNAVAILABLE: [{ label: '⚙️ Другая нейросеть', run: openSettings }],
+  RATE_LIMITED: [{ label: '⚙️ Другая нейросеть', run: openSettings }],
 };
 
 export function ErrorBanner({ error, onRetry, tone = 'error' }: { error: { code: string; message: string }; onRetry?: () => void; tone?: 'error' | 'warning' }) {
   const actions = ERROR_ACTIONS[error.code] ?? [];
+  const [expanded, setExpanded] = useState(false);
+  // Длинный технический текст сворачиваем: видна суть, подробности — по кнопке
+  const long = error.message.length > 160;
+  const [head, ...rest] = error.message.split(/ — |\. (?=[A-Z0-9])/);
+  const short = long ? (head && head.length < 160 ? head : `${error.message.slice(0, 140)}…`) : error.message;
   return (
     <div className={cx('rounded-lg border p-3 text-sm', tone === 'error' ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900')} role="alert">
       <div className="flex gap-2">
         <AlertTriangle size={16} className="mt-0.5 shrink-0" />
-        <p className="flex-1">{error.message}</p>
+        <div className="min-w-0 flex-1">
+          <p className="break-words">{expanded || !long ? error.message : short}</p>
+          {long && (
+            <button type="button" onClick={() => setExpanded((v) => !v)} className="mt-1 text-xs font-medium underline opacity-80 hover:opacity-100">
+              {expanded ? 'Свернуть' : rest.length > 0 ? 'Подробнее' : 'Показать полностью'}
+            </button>
+          )}
+        </div>
       </div>
       {(actions.length > 0 || onRetry) && (
         <div className="mt-2 flex flex-wrap gap-1.5 pl-6">

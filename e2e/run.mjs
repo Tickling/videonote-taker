@@ -400,8 +400,12 @@ const brokenStarted = Date.now();
 await brokenSidebar.getByRole('button', { name: /Создать конспект/ }).first().click();
 const brokenError = brokenSidebar.getByText(/Не удалось получить субтитры YouTube/);
 await brokenError.waitFor({ timeout: 30000 });
+// Длинная ошибка свёрнута: раскрываем, как сделал бы пользователь
+const more = brokenSidebar.getByRole('alert').filter({ hasText: /Не удалось получить субтитры YouTube/ }).getByRole('button', { name: /Подробнее|Показать полностью/ });
+const collapsed = (await more.count()) > 0;
+if (collapsed) await more.click();
 const brokenText = (await brokenError.textContent()) ?? '';
-check('YouTube без доступных субтитров → быстрая ошибка с причинами, без зависания', Date.now() - brokenStarted < 25000 && brokenText.includes('панель') && brokenText.includes('плеер'), brokenText.slice(brokenText.indexOf('строку:') + 8, brokenText.indexOf('строку:') + 160));
+check('YouTube без доступных субтитров → быстрая ошибка с причинами, без зависания', Date.now() - brokenStarted < 25000 && brokenText.includes('панель') && brokenText.includes('плеер') && collapsed, brokenText.slice(brokenText.indexOf('строку:') + 8, brokenText.indexOf('строку:') + 160));
 await brokenPage.screenshot({ path: join(out, '9-youtube-error.png') });
 await brokenPage.close();
 
@@ -436,6 +440,12 @@ await popup.waitForTimeout(500);
 await popup.screenshot({ path: join(out, '7-popup-note.png') });
 check('popup: показывает готовый конспект по ссылке', true);
 {
+  const advice = popup.getByTestId('provider-advice');
+  await advice.locator('summary').click();
+  await popup.screenshot({ path: join(out, '7b-popup-advice.png') });
+  const adviceText = (await advice.textContent()) ?? '';
+  check('popup: подсказка «что быстрее для этого видео» с оценкой времени', adviceText.includes('Google Gemini') && adviceText.includes('быстрее всех бесплатных') && /мин/.test(adviceText));
+  await advice.locator('summary').click();
   const sw = popup.getByTestId('model-quick-switch');
   const labels = await sw.locator('option').allTextContents();
   await sw.selectOption('groq|openai/gpt-oss-20b');

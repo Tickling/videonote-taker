@@ -55,7 +55,8 @@ export class OpenAICompatibleSummaryProvider implements ISummaryService {
         return this.preference;
       }
     }
-    return rankModels(this.preference, this.discovered.models);
+    const ranked = rankModels(this.preference, this.discovered.models);
+    return this.config.keepPreferred ? [...this.preference, ...ranked.filter((m) => !this.preference.includes(m))] : ranked;
   }
 
   async generate(
@@ -122,7 +123,14 @@ export class OpenAICompatibleSummaryProvider implements ISummaryService {
         } catch (error) {
           const status = error instanceof OpenAI.APIError ? error.status : undefined;
           const message = error instanceof Error ? error.message : String(error);
+          // Блокировка по стране и неверный ключ — у всех моделей одинаково, перебирать нечего
+          if (isLocationBlocked(message) || isBadKeyMessage(message)) throw error;
           if (jsonMode && isJsonModeUnsupported(status, message)) continue;
+          if (isModelUnavailable(status, message)) {
+            this.logger.warn('model unavailable, trying next', { model, status });
+            this.unavailable.add(model);
+            throw new SkipModelError(model);
+          }
           if (jsonMode && status === 400 && !isLocationBlocked(message) && !isBadKeyMessage(message)) {
             this.logger.warn('request rejected, retrying without extra params', { model, message });
             continue;
@@ -145,6 +153,9 @@ export class OpenAICompatibleSummaryProvider implements ISummaryService {
       return info;
     };
 
+    // Последнее сообщение о прогрессе — чтобы во время ожидания лимита показать, где мы
+    const last: { progress: number; etaSeconds?: number } = { progress: 0 };
+
     const complete = async (prompt: ChatPrompt, lane = 0): Promise<string> => {
       const key = await cache.key([prompt.system, prompt.user, String(maxTokens(prompt))]);
       const cached = await cache.get(key);
@@ -153,7 +164,14 @@ export class OpenAICompatibleSummaryProvider implements ISummaryService {
       const pool = lanePool();
       const own = pool[lane % Math.max(1, pool.length)];
       const order = (own ? [own, ...candidates.filter((m) => m !== own)] : candidates).filter((m) => !this.unavailable.has(m));
-      const answer = await this.router.run(order, (model) => ask(model, prompt, lane), rateLimit);
+      const answer = await this.router.run(order, (model) => ask(model, prompt, lane), rateLimit, (ms) => {
+        const sec = Math.ceil(ms / 1000);
+        options.onProgress?.({
+          progress: last.progress,
+          stage: `Ждём бесплатный лимит ${this.config.name}: ещё ~${sec} сек`,
+          etaSeconds: (last.etaSeconds ?? 0) + sec,
+        });
+      });
       await cache.set(key, answer);
       return answer;
     };
@@ -165,14 +183,19 @@ export class OpenAICompatibleSummaryProvider implements ISummaryService {
         language: options.language,
         maxCharsPerRequest: this.config.maxCharsPerRequest,
         parallel,
+        secondsPerStep: this.config.secondsPerRequest,
         screenshotTimestamps: screenshots.map((s) => s.timestamp.seconds),
         ...(options.title ? { title: options.title } : {}),
-        onProgress: (done, total, etaSeconds) =>
+        onProgress: (done, total, etaSeconds) => {
+          last.progress = Math.round((done / total) * 100);
+          if (etaSeconds !== undefined) last.etaSeconds = etaSeconds;
           options.onProgress?.({
-            progress: Math.round((done / total) * 100),
-            stage: total > 1 ? `Пишем конспект: шаг ${Math.min(done + 1, total)} из ${total}…` : 'Пишем конспект…',
+            progress: last.progress,
+            // Без «шаг N из M»: пользователю важны процент и оставшееся время
+            stage: `Пишем конспект · ${this.config.name}`,
             ...(etaSeconds !== undefined ? { etaSeconds } : {}),
-          }),
+          });
+        },
       });
       return {
         shortResume: raw.shortResume,
@@ -232,6 +255,12 @@ export class OpenAICompatibleSummaryProvider implements ISummaryService {
         throw new SummarizationError(
           `${name}: нет оплаченного доступа к API (закончился кредит или бесплатный режим не даёт API). Пополните баланс или выберите бесплатного провайдера в настройках ⚙️.`,
           'RATE_LIMITED',
+        );
+      }
+      if (error instanceof SkipModelError || error instanceof OpenAI.NotFoundError) {
+        throw new SummarizationError(
+          `${name}: ни одна модель не подошла для конспекта. Выберите другую модель или нейросеть в строке «Нейросеть».`,
+          'PROVIDER_UNAVAILABLE',
         );
       }
       if (error instanceof OpenAI.NotFoundError) {
