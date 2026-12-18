@@ -85,7 +85,7 @@ export type OffscreenEvent =
   | { type: 'podcast-video-ended' }
   | { type: 'podcast-browser-progress'; noteId: string; currentTime: number; duration: number; bytes: number }
   | { type: 'podcast-browser-done'; noteId: string; fileName: string; size: number }
-  | { type: 'podcast-browser-error'; noteId: string; message: string };
+  | { type: 'podcast-browser-error'; noteId: string; message: string; code?: string };
 
 /** Команды для offscreen-документа. */
 export type OffscreenCommand =

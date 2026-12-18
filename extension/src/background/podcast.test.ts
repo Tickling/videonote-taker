@@ -97,3 +97,29 @@ describe('PodcastRunner — подкаст через браузер', () => {
     expect(state()).toMatchObject({ method: 'server', status: 'failed' });
   });
 });
+
+describe('PodcastRunner — вкладка открыта до обновления расширения', () => {
+  beforeEach(() => stubChrome());
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('перезагружает страницу YouTube и начинает заново', async () => {
+    vi.useFakeTimers();
+    let onUpdated: ((id: number, info: { status?: string }) => void) | null = null;
+    Object.assign((globalThis as unknown as { chrome: { tabs: object } }).chrome.tabs, {
+      onUpdated: { addListener: (l: typeof onUpdated) => (onUpdated = l), removeListener: vi.fn() },
+      reload: vi.fn(async () => setTimeout(() => onUpdated?.(5, { status: 'complete' }), 100)),
+    });
+    const runner = new PodcastRunner(backend(), logger as never);
+    await runner.create({ url: URL_YT, title: 'Урок', tabId: 5 });
+    const reloading = runner.onBrowserError({ noteId: 'youtube_abcdefghijk', message: 'Страницу нужно перезагрузить.', code: 'RELOAD' });
+    await vi.advanceTimersByTimeAsync(3000);
+    await reloading;
+    expect(tabMessages.filter((m) => m.type === 'podcast-capture-start')).toHaveLength(2);
+    expect(state()).toMatchObject({ method: 'browser', status: 'running' });
+    // повторно не перезагружаем — сразу сервер, с причиной в тексте ошибки
+    await runner.onBrowserError({ noteId: 'youtube_abcdefghijk', message: 'Страницу нужно перезагрузить.', code: 'RELOAD' });
+    expect(state()).toMatchObject({ method: 'server', status: 'failed' });
+    expect(state().error?.message).toContain('Через браузер не вышло');
+    vi.useRealTimers();
+  });
+});

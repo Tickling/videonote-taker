@@ -21,6 +21,7 @@ type Params = { url: string; title?: string; tabId?: number };
 
 interface BrowserJob {
   params: Params & { tabId: number };
+  reloaded: boolean;
   started: number;
   bytes: number;
   lastChange: number;
@@ -55,6 +56,29 @@ export const VPN_ONLY_IN_BROWSER =
   'Видео проиграется с начала до конца (займёт столько же, сколько длится видео), пауза не нужна. ' +
   'Другой вариант — VPN-программа для всего компьютера (режим «системный прокси» или TUN): тогда «Повторить», и сервер сам её найдёт.';
 
+/** Перезагрузить вкладку и дождаться, пока страница загрузится (плюс пара секунд на запуск плеера). */
+async function reloadTab(tabId: number): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      chrome.tabs.onUpdated.removeListener(listener);
+      reject(new Error('timeout'));
+    }, 30_000);
+    const listener = (id: number, info: { status?: string }): void => {
+      if (id !== tabId || info.status !== 'complete') return;
+      clearTimeout(timeout);
+      chrome.tabs.onUpdated.removeListener(listener);
+      resolve();
+    };
+    chrome.tabs.onUpdated.addListener(listener);
+    chrome.tabs.reload(tabId).catch((error: unknown) => {
+      clearTimeout(timeout);
+      chrome.tabs.onUpdated.removeListener(listener);
+      reject(error instanceof Error ? error : new Error(String(error)));
+    });
+  });
+  await new Promise((r) => setTimeout(r, 2500));
+}
+
 export class PodcastRunner {
   private readonly recordings = new Map<number, { noteId: string; timer: ReturnType<typeof setInterval> }>();
   private readonly browserJobs = new Map<string, BrowserJob>();
@@ -79,13 +103,13 @@ export class PodcastRunner {
     return noteId;
   }
 
-  private async startBrowser(params: Params & { tabId: number }, noteId: string): Promise<boolean> {
+  private async startBrowser(params: Params & { tabId: number }, noteId: string, reloaded = false): Promise<boolean> {
     this.dropBrowserJob(noteId);
     const fileBase = safeFileName(params.title ?? 'podcast', 'x').slice(0, -2);
     const ok = await chrome.tabs.sendMessage(params.tabId, { type: 'podcast-capture-start', noteId, fileBase } satisfies ContentCommand).catch(() => false);
     if (ok !== true) return false;
     const now = Date.now();
-    const job: BrowserJob = { params, started: now, bytes: 0, lastChange: now, watchdog: setInterval(() => void this.checkBrowser(noteId), 5000) };
+    const job: BrowserJob = { params, reloaded, started: now, bytes: 0, lastChange: now, watchdog: setInterval(() => void this.checkBrowser(noteId), 5000) };
     this.browserJobs.set(noteId, job);
     await this.set({ noteId, method: 'browser', tabId: params.tabId, status: 'running', progress: 1, stage: 'Скачиваем звук через браузер…' });
     return true;
@@ -107,14 +131,14 @@ export class PodcastRunner {
   }
 
   /** Браузерный способ не сработал — тот же подкаст через сервер. */
-  private async browserToServer(noteId: string, reason: string): Promise<void> {
-    const job = this.dropBrowserJob(noteId);
+  private async browserToServer(noteId: string, reason: string, known?: BrowserJob): Promise<void> {
+    const job = this.dropBrowserJob(noteId) ?? known;
     if (!job) return;
     this.logger.warn('browser podcast failed, falling back to server', { reason });
     void chrome.tabs.sendMessage(job.params.tabId, { type: 'podcast-capture-stop', noteId } satisfies ContentCommand).catch(() => undefined);
     const base = { noteId, method: 'server' as const, tabId: job.params.tabId };
     await this.set({ ...base, status: 'running', progress: 1, stage: `Через браузер не вышло (${reason}) — пробуем через сервер…` });
-    await this.runServer(job.params, base);
+    await this.runServer(job.params, base, reason);
   }
 
   async onBrowserProgress(event: { noteId: string; currentTime: number; duration: number; bytes: number }): Promise<void> {
@@ -146,8 +170,23 @@ export class PodcastRunner {
     await this.set({ noteId: event.noteId, method: 'browser', tabId: job.params.tabId, status: 'completed', progress: 100, stage: 'Готово', fileName: event.fileName, ...(downloadId !== undefined ? { downloadId } : {}) });
   }
 
-  async onBrowserError(event: { noteId: string; message: string }): Promise<void> {
-    if (this.browserJobs.has(event.noteId)) await this.browserToServer(event.noteId, lowerFirst(event.message.replace(/[.!]$/, '')));
+  async onBrowserError(event: { noteId: string; message: string; code?: string }): Promise<void> {
+    const job = this.browserJobs.get(event.noteId);
+    if (!job) return;
+    if (event.code === 'RELOAD' && !job.reloaded) {
+      // Вкладка открыта до установки/обновления расширения — перезагружаем её и начинаем заново
+      this.dropBrowserJob(event.noteId);
+      await this.set({ noteId: event.noteId, method: 'browser', tabId: job.params.tabId, status: 'running', progress: 1, stage: 'Перезагружаем страницу YouTube…' });
+      try {
+        await reloadTab(job.params.tabId);
+        if (await this.startBrowser(job.params, event.noteId, true)) return;
+      } catch (error) {
+        this.logger.warn('tab reload failed', { error: String(error) });
+      }
+      await this.browserToServer(event.noteId, 'страница YouTube не перезагрузилась', job);
+      return;
+    }
+    await this.browserToServer(event.noteId, lowerFirst(event.message.replace(/[.!]$/, '')));
   }
 
   /** Файл сохранила сама страница — находим его в загрузках, чтобы работала «Показать в папке». */
@@ -162,10 +201,11 @@ export class PodcastRunner {
     return undefined;
   }
 
-  private async runServer(params: Params, base: Pick<PodcastState, 'noteId' | 'method' | 'tabId'>): Promise<void> {
+  private async runServer(params: Params, base: Pick<PodcastState, 'noteId' | 'method' | 'tabId'>, browserReason?: string): Promise<void> {
     const canRecord = params.tabId !== undefined;
+    const prefix = browserReason ? `Через браузер не вышло: ${browserReason}. ` : '';
     const needServer = (): Promise<void> =>
-      this.set({ ...base, status: 'failed', progress: 0, stage: 'Нужен сервер', canRecord, error: { code: 'PODCAST_NEEDS_SERVER', message: NEEDS_SERVER } });
+      this.set({ ...base, status: 'failed', progress: 0, stage: 'Нужен сервер', canRecord, error: { code: 'PODCAST_NEEDS_SERVER', message: prefix + NEEDS_SERVER } });
     if (buildConfig.storeBuild) return needServer();
     try {
       await this.backend.health();
@@ -179,7 +219,7 @@ export class PodcastRunner {
         await new Promise((r) => setTimeout(r, POLL_MS));
         const job = await this.backend.getPodcastStatus(jobId);
         if (job.status === 'failed') {
-          const error = job.error?.code === 'NETWORK_ERROR' ? { code: 'NETWORK_ERROR', message: VPN_ONLY_IN_BROWSER } : (job.error ?? { code: 'PODCAST_FAILED', message: 'Не удалось сделать подкаст.' });
+          const error = job.error?.code === 'NETWORK_ERROR' ? { code: 'NETWORK_ERROR', message: VPN_ONLY_IN_BROWSER + (prefix ? ` (${prefix.trim()})` : '') } : (job.error ?? { code: 'PODCAST_FAILED', message: prefix + 'Не удалось сделать подкаст.' });
           await this.set({ ...base, status: 'failed', progress: 0, stage: 'Ошибка', canRecord, error });
           return;
         }

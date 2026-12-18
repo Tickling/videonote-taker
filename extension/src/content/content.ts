@@ -267,6 +267,7 @@ interface CaptureEvent {
   mime?: string;
   chunks?: ArrayBuffer[];
   message?: string;
+  code?: string;
 }
 
 window.addEventListener('message', (event: MessageEvent<CaptureEvent>) => {
@@ -277,7 +278,7 @@ window.addEventListener('message', (event: MessageEvent<CaptureEvent>) => {
     void chrome.runtime.sendMessage({ type: 'podcast-browser-progress', noteId: data.id, currentTime: data.currentTime ?? 0, duration: data.duration ?? 0, bytes: data.bytes ?? 0 });
   } else if (data.type === 'podcast-capture-error') {
     captureNames.delete(data.id);
-    void chrome.runtime.sendMessage({ type: 'podcast-browser-error', noteId: data.id, message: data.message ?? 'Не удалось скачать звук.' });
+    void chrome.runtime.sendMessage({ type: 'podcast-browser-error', noteId: data.id, message: data.message ?? 'Не удалось скачать звук.', ...(data.code ? { code: data.code } : {}) });
   } else if (data.type === 'podcast-capture-done') {
     const base = captureNames.get(data.id) ?? 'podcast';
     captureNames.delete(data.id);

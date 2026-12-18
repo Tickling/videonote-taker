@@ -78,6 +78,7 @@ interface AudioCapture {
   mime: string;
   chunks: ArrayBuffer[];
   bytes: number;
+  sawInit: boolean;
   timer: ReturnType<typeof setInterval>;
   video: HTMLVideoElement;
   wasMuted: boolean;
@@ -85,8 +86,38 @@ interface AudioCapture {
 }
 
 const CAPTURE_RATE = 16;
+// Своя метка: если во вкладке остался скрипт прошлой версии, перехват звука всё равно подключится
+const CAPTURE_FLAG = '__videonoteAudioCaptureV2';
+const captureAlready = (window as unknown as Record<string, unknown>)[CAPTURE_FLAG] === true;
+(window as unknown as Record<string, unknown>)[CAPTURE_FLAG] = true;
+/** Скрипт подключён до плеера (при загрузке страницы) — значит, видим все его аудиобуферы. */
+const hookedEarly = document.readyState === 'loading';
 const audioBuffers = new WeakMap<SourceBuffer, string>();
+/** Последний начальный кусок (заголовок) каждого аудиобуфера — без него файл не откроется. */
+const initSegments = new WeakMap<SourceBuffer, ArrayBuffer>();
 let capture: AudioCapture | null = null;
+
+function indexOf(bytes: Uint8Array, pattern: number[], from = 0): number {
+  outer: for (let i = from; i <= bytes.length - pattern.length; i += 1) {
+    for (let j = 0; j < pattern.length; j += 1) if (bytes[i + j] !== pattern[j]) continue outer;
+    return i;
+  }
+  return -1;
+}
+
+/** Только заголовок, без начала звука: WebM — до первого Cluster, MP4 — до первого moof. */
+function headerOnly(bytes: Uint8Array): ArrayBuffer {
+  const webm = bytes[0] === 0x1a;
+  const at = webm ? indexOf(bytes, [0x1f, 0x43, 0xb6, 0x75]) : indexOf(bytes, [0x6d, 0x6f, 0x6f, 0x66]) - 4;
+  return (at > 0 ? bytes.slice(0, at) : bytes.slice()).buffer;
+}
+
+/** Начальный кусок потока: WebM начинается с EBML-заголовка, MP4 — с ftyp. */
+function isInitSegment(bytes: Uint8Array): boolean {
+  if (bytes.length < 8) return false;
+  if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) return true;
+  return bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70;
+}
 
 function post(message: Record<string, unknown>, transfer: Transferable[] = []): void {
   window.postMessage({ source: SOURCE, ...message }, window.location.origin, transfer);
@@ -104,7 +135,7 @@ function mainVideo(): HTMLVideoElement | null {
   return (player()?.querySelector('video') ?? document.querySelector('video.html5-main-video') ?? document.querySelector('video')) as HTMLVideoElement | null;
 }
 
-if (!already && typeof MediaSource !== 'undefined') {
+if (!captureAlready && typeof MediaSource !== 'undefined') {
   const originalAdd = MediaSource.prototype.addSourceBuffer;
   MediaSource.prototype.addSourceBuffer = function patchedAdd(this: MediaSource, type: string): SourceBuffer {
     const buffer = originalAdd.call(this, type);
@@ -119,17 +150,30 @@ if (!already && typeof MediaSource !== 'undefined') {
   SourceBuffer.prototype.appendBuffer = function patchedAppend(this: SourceBuffer, data: BufferSource): void {
     try {
       const mime = audioBuffers.get(this);
-      if (capture && mime && !adShowing()) {
+      if (mime) {
+        const view = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+        const init = isInitSegment(view);
+        if (init) initSegments.set(this, headerOnly(view));
         // Цепляемся к первому аудиобуферу основного видео; остальные (реклама) пропускаем
-        if (!capture.buffer) {
-          capture.buffer = this;
-          capture.mime = mime;
-        }
-        if (capture.buffer === this) {
-          const view = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-          const copy = view.slice().buffer;
-          capture.chunks.push(copy);
-          capture.bytes += copy.byteLength;
+        if (capture && !adShowing()) {
+          if (!capture.buffer) {
+            capture.buffer = this;
+            capture.mime = mime;
+          }
+          if (capture.buffer === this) {
+            // Плеер не прислал заголовок заново — подставляем сохранённый
+            if (!capture.sawInit && !init) {
+              const saved = initSegments.get(this);
+              if (saved) {
+                capture.chunks.push(saved.slice(0));
+                capture.bytes += saved.byteLength;
+              }
+            }
+            capture.sawInit = true;
+            const copy = view.slice().buffer;
+            capture.chunks.push(copy);
+            capture.bytes += copy.byteLength;
+          }
         }
       }
     } catch {
@@ -158,6 +202,11 @@ function startCapture(id: string): void {
   const videoId = yt?.getVideoData?.().video_id;
   if (!yt || !video || !videoId || !yt.loadVideoById) {
     post({ type: 'podcast-capture-error', id, message: 'Плеер YouTube не найден на странице.' });
+    return;
+  }
+  if (!hookedEarly) {
+    // Скрипт подключён к уже открытой вкладке (после установки/обновления) — плеер создан без нас
+    post({ type: 'podcast-capture-error', id, code: 'RELOAD', message: 'Страницу нужно перезагрузить.' });
     return;
   }
   const wasMuted = video.muted;
@@ -205,6 +254,7 @@ function startCapture(id: string): void {
     mime: '',
     chunks: [],
     bytes: 0,
+    sawInit: false,
     video,
     wasMuted,
     timer: setInterval(tick, 1000),
@@ -236,7 +286,7 @@ function startCapture(id: string): void {
   enforce();
 }
 
-if (!already) window.addEventListener('message', (event: MessageEvent<CaptureCommand>) => {
+if (!captureAlready) window.addEventListener('message', (event: MessageEvent<CaptureCommand>) => {
   if (event.source !== window || event.data?.source !== 'vnt-content') return;
   if (event.data.type === 'podcast-capture-start') startCapture(event.data.id);
   else if (event.data.type === 'podcast-capture-stop' && capture?.id === event.data.id) finishCapture(false, 'Остановлено.');

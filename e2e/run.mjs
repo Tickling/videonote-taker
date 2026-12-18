@@ -183,8 +183,10 @@ function load() {
   v.src = URL.createObjectURL(ms);
   ms.addEventListener('sourceopen', () => {
     const sb = ms.addSourceBuffer('audio/webm; codecs="opus"');
+    ms0 = ms; sb0 = sb;
     let off = 0;
     const step = () => {
+      if (sb !== sb0 || window.__loads > 1 && reuse) return;
       if (off >= bytes.byteLength) { ms.endOfStream(); return; }
       const end = Math.min(off + 8192, bytes.byteLength);
       sb.appendBuffer(new Uint8Array(bytes, off, end - off));
@@ -196,7 +198,25 @@ function load() {
   v.play().catch(() => {});
 }
 player.getVideoData = () => ({ video_id: '${id}' });
-player.loadVideoById = () => load();
+// «reuse»: как плеер, который при перезапуске оставляет свой буфер и не присылает заголовок потока заново
+let ms0 = null, sb0 = null;
+const reuse = '${id}'.includes('reuse');
+player.loadVideoById = () => {
+  if (!reuse || !sb0) return load();
+  window.__loads += 1;
+  const u8 = new Uint8Array(bytes);
+  let off = 0;
+  for (let i = 0; i < u8.length - 3; i += 1) if (u8[i] === 0x1f && u8[i + 1] === 0x43 && u8[i + 2] === 0xb6 && u8[i + 3] === 0x75) { off = i; break; }
+  sb0.remove(0, Infinity);
+  sb0.addEventListener('updateend', function step() {
+    if (off >= bytes.byteLength) { sb0.removeEventListener('updateend', step); if (ms0.readyState === 'open') ms0.endOfStream(); return; }
+    const end = Math.min(off + 8192, bytes.byteLength);
+    sb0.appendBuffer(new Uint8Array(bytes, off, end - off));
+    off = end;
+  });
+  v.currentTime = 0;
+  v.play().catch(() => {});
+};
 player.setPlaybackQualityRange = () => {};
 player.pauseVideo = () => v.pause();
 fetch('/e2e-audio.webm').then((r) => r.arrayBuffer()).then((b) => { bytes = b; load(); });
@@ -558,33 +578,35 @@ check('popup: экспорт Word с правильным именем файл�
   });
 
   // Подкаст через браузер: плеер YouTube сам грузит звук (через VPN браузера), сервер не участвует
+  for (const podId of ['msepod0001', 'msepodreuse']) {
   const yt = await context.newPage();
   watch(yt);
-  await yt.goto('https://www.youtube.com/watch?v=msepod0001');
+  await yt.goto(`https://www.youtube.com/watch?v=${podId}`);
   await yt.waitForFunction(() => window.__loads >= 1 && document.querySelector('video').readyState >= 1);
   await yt.bringToFront();
   const browserStarted = Date.now();
   const download = yt.waitForEvent('download', { timeout: 40000 });
-  await popup.evaluate(async () => {
+  await popup.evaluate(async (id) => {
     const tabs = await chrome.tabs.query({ url: 'https://www.youtube.com/*' });
-    const tab = tabs.find((t) => t.url.includes('msepod0001'));
+    const tab = tabs.find((t) => t.url.endsWith(id));
     await chrome.runtime.sendMessage({ type: 'create-podcast', url: tab.url, title: 'Подкаст через браузер', tabId: tab.id });
-  });
+  }, podId);
   const saved = await download;
   const savedBytes = readFileSync(await saved.path());
   let podcastState = null;
   for (let i = 0; i < 50 && podcastState?.status !== 'completed'; i += 1) {
-    podcastState = await popup.evaluate(async () => (await chrome.storage.local.get('podcast:youtube_msepod0001'))['podcast:youtube_msepod0001']);
+    podcastState = await popup.evaluate(async (key) => (await chrome.storage.local.get(key))[key], `podcast:youtube_${podId}`);
     await new Promise((r) => setTimeout(r, 200));
   }
   const restored = await yt.evaluate(() => ({ rate: document.querySelector('video').playbackRate, loads: window.__loads }));
   check(
-    'подкаст через браузер: звук плеера YouTube сохранён целиком (байт в байт), быстрее длины видео, без сервера',
+    podId === 'msepod0001' ? 'подкаст через браузер: звук плеера YouTube сохранён целиком (байт в байт), быстрее длины видео, без сервера' : 'подкаст через браузер: плеер не прислал заголовок заново — файл всё равно целый',
     saved.suggestedFilename() === 'Подкаст через браузер.webm' && savedBytes.equals(readFileSync(audioWebm)) && podcastState?.method === 'browser' && podcastState?.status === 'completed' && Date.now() - browserStarted < 30000,
     `${saved.suggestedFilename()} ${savedBytes.length}/${readFileSync(audioWebm).length} ${podcastState?.method}/${podcastState?.status} ${Date.now() - browserStarted}ms`,
   );
-  check('подкаст через браузер: после скачивания скорость видео вернулась, плеер перезапускался с начала', restored.rate === 1 && restored.loads === 2, JSON.stringify(restored));
+  if (podId === 'msepod0001') check('подкаст через браузер: после скачивания скорость видео вернулась, плеер перезапускался с начала', restored.rate === 1 && restored.loads === 2, JSON.stringify(restored));
   await yt.close();
+  }
   await popup.bringToFront();
 }
 
