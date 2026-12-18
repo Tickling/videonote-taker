@@ -61,7 +61,8 @@ export function CreateNoteForm(p: Props) {
   );
   return (
     <div className="space-y-3">
-      {showSummary && <VideoTypeSelector value={p.videoType} onChange={p.onVideoTypeChange} {...(p.compact ? { compact: true } : {})} />}
+      {/* Тип видео нужен только конспекту: пока делается подкаст, иконки скрыты */}
+      {showSummary && !(podcastBusy && !running) && <VideoTypeSelector value={p.videoType} onChange={p.onVideoTypeChange} {...(p.compact ? { compact: true } : {})} />}
       <div className="flex gap-2">
         {showSummary && <LanguageSelect value={p.language} onChange={p.onLanguageChange} className={actions === 'both' ? 'w-24' : 'w-32'} />}
         {showSummary && (

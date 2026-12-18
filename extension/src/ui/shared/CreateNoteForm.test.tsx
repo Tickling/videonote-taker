@@ -54,4 +54,14 @@ describe('CreateNoteForm: both buttons', () => {
     expect(r.summary).toContain(PRIMARY);
     expect(r.summary).toContain('Конспект…');
   });
+
+  it('podcast in progress hides the video type icons; idle shows them', async () => {
+    const { CreateNoteForm } = await import('./CreateNoteForm');
+    const html = (podcast: PodcastState | null): string =>
+      renderToStaticMarkup(
+        <CreateNoteForm videoType={VideoType.AUTO} onVideoTypeChange={() => undefined} language="ru" onLanguageChange={() => undefined} onCreate={() => undefined} canCreate hasNote={false} task={null} startError={null} statusOutside mainActions="both" podcast={{ state: podcast, onCreate: () => undefined }} />,
+      );
+    expect(html(null)).toContain('aria-label="Тип видео"');
+    expect(html(running('running'))).not.toContain('aria-label="Тип видео"');
+  });
 });
