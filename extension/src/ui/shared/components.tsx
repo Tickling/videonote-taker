@@ -298,7 +298,7 @@ export function AccessBadge({ access }: { access: Access }) {
 }
 
 /** Срок бесплатности и когда обновится лимит; время до сброса тикает раз в минуту. */
-export function ResetInfo({ info, compact }: { info: LlmProviderInfo; compact?: boolean }) {
+export function ResetInfo({ info, compact, mini }: { info: LlmProviderInfo; compact?: boolean; mini?: boolean }) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 60_000);
@@ -311,10 +311,24 @@ export function ResetInfo({ info, compact }: { info: LlmProviderInfo; compact?: 
       : info.reset.kind === 'rolling'
         ? 'дневной лимит восстанавливается постепенно за сутки'
         : 'лимит не обновляется';
-  if (compact) {
+  if (compact && !mini) {
     return (
       <span className="block text-[11px] text-slate-500" data-testid="reset-info">
         ⏳ {info.freeFor} · 🔄 {resetShort}
+      </span>
+    );
+  }
+  if (mini) {
+    // Одной фразой: когда снова можно; подробности — во всплывающей подсказке
+    const short =
+      info.reset.kind === 'midnight' && next
+        ? `лимит обновится ${formatReset(next).replace(/\s*\(.*\)$/, '')}`
+        : info.reset.kind === 'rolling'
+          ? 'лимит за сутки'
+          : info.freeFor;
+    return (
+      <span className="inline-flex items-center gap-0.5 text-[11px] text-slate-500" data-testid="reset-info" title={`${info.freeFor}. ${resetShort[0]?.toUpperCase()}${resetShort.slice(1)}.`}>
+        🔄 {short}
       </span>
     );
   }

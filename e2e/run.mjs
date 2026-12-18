@@ -459,13 +459,13 @@ check('popup: показывает готовый конспект по ссыл
 }
 {
   const speed = (await popup.getByTestId('speed-line').textContent()) ?? '';
-  check('popup: под «Нейросеть» сразу видно время на это видео', /Это видео: (≈|<)/.test(speed), speed);
+  check('popup: под «Нейросеть» сразу видно время на это видео', /(≈|<) ?\d+ мин/.test(speed), speed);
   const advice = popup.getByTestId('provider-advice');
-  await advice.locator('summary').click();
+  await popup.getByTestId('compare-toggle').click();
   await popup.screenshot({ path: join(out, '7b-popup-advice.png') });
   const adviceText = (await advice.textContent()) ?? '';
   check('popup: подсказка «что быстрее для этого видео» с оценкой времени', adviceText.includes('Google Gemini') && adviceText.includes('быстрее всех бесплатных') && /мин/.test(adviceText));
-  await advice.locator('summary').click();
+  await popup.getByTestId('compare-toggle').click();
   const sw = popup.getByTestId('model-quick-switch');
   const labels = await sw.locator('option').allTextContents();
   await sw.selectOption('groq|openai/gpt-oss-20b');

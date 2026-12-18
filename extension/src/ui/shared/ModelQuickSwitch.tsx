@@ -1,4 +1,5 @@
-import { Brain } from 'lucide-react';
+import { Brain, ChevronDown } from 'lucide-react';
+import { useState } from 'react';
 import { LLM_CATALOG } from '@domain/valueObjects/LlmCatalog';
 import type { SummaryProvider } from '@domain/valueObjects/Providers';
 import { selectedModel, summaryApiKey } from '@domain/valueObjects/UserSettings';
@@ -17,6 +18,7 @@ const TAG = { free: 'бесплатно', trial: 'пробно $5', paid: 'пл�
 export function ModelQuickSwitch({ transcriptChars, durationSec }: { transcriptChars?: number; durationSec?: number } = {}) {
   const { settings, loaded } = useSettings();
   const { settings: repo } = useContainer();
+  const [compare, setCompare] = useState(false);
   if (!loaded) return null;
   const providers = LLM_CATALOG.filter((p) => p.id === settings.summaryProvider || summaryApiKey(settings, p.id) !== null);
   if (!providers.some((p) => summaryApiKey(settings, p.id) !== null)) return null;
@@ -34,54 +36,52 @@ export function ModelQuickSwitch({ transcriptChars, durationSec }: { transcriptC
   const currentInfo = providers.find((p) => p.id === settings.summaryProvider);
   const customMissing = custom && currentInfo && !currentInfo.models.some((m) => m.id === custom);
 
+  const choosePreset = (provider: SummaryProvider): void => void repo.save({ ...settings, summaryProvider: provider });
   return (
-    <div className="space-y-0.5">
-    <label className="flex items-center gap-2 text-xs text-slate-600">
-      <Brain size={14} className="shrink-0 text-orange-500" />
-      <span className="shrink-0">Нейросеть:</span>
-      <select
-        data-testid="model-quick-switch"
-        value={current}
-        onChange={(e) => choose(e.target.value)}
-        className="min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs focus:border-orange-400 focus:outline-none"
-      >
-        {providers.map((p) => (
-          <optgroup key={p.id} label={`${p.name} · ${TAG[p.access]}`}>
-            <option value={`${p.id}|`}>
-              {p.name}: 🪄 авто ({TAG[p.access]})
-            </option>
-            {p.models.map((m) => (
-              <option key={m.id} value={`${p.id}|${m.id}`}>
-                {m.label}
-                {` (${TAG[p.access]})`}
+    <div className="space-y-1.5 rounded-lg border border-slate-200 p-2" data-testid="model-card">
+      <label className="flex items-center gap-1.5">
+        <Brain size={15} className="shrink-0 text-orange-500" aria-hidden />
+        <span className="sr-only">Нейросеть</span>
+        <select
+          data-testid="model-quick-switch"
+          aria-label="Нейросеть для конспекта"
+          value={current}
+          onChange={(e) => choose(e.target.value)}
+          className="min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-800 focus:border-orange-400 focus:outline-none"
+        >
+          {providers.map((p) => (
+            <optgroup key={p.id} label={`${p.name} · ${TAG[p.access]}`}>
+              <option value={`${p.id}|`}>
+                {p.name}: 🪄 авто ({TAG[p.access]})
               </option>
-            ))}
-            {customMissing && p.id === settings.summaryProvider && <option value={current}>{custom}</option>}
-          </optgroup>
-        ))}
-        <option value={ADD}>➕ Добавить другую бесплатную нейросеть…</option>
-      </select>
-    </label>
-    {transcriptChars ? (
-      <div className="pl-6">
-        <SpeedLine settings={settings} chars={transcriptChars} onChoose={(provider) => void repo.save({ ...settings, summaryProvider: provider })} />
+              {p.models.map((m) => (
+                <option key={m.id} value={`${p.id}|${m.id}`}>
+                  {m.label}
+                  {` (${TAG[p.access]})`}
+                </option>
+              ))}
+              {customMissing && p.id === settings.summaryProvider && <option value={current}>{custom}</option>}
+            </optgroup>
+          ))}
+          <option value={ADD}>➕ Добавить другую бесплатную нейросеть…</option>
+        </select>
+      </label>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-5 text-[11px] text-slate-500">
+        {transcriptChars ? <SpeedLine settings={settings} chars={transcriptChars} onChoose={choosePreset} /> : null}
+        {currentInfo && <ResetInfo info={currentInfo} mini />}
+        {transcriptChars ? (
+          <button
+            type="button"
+            data-testid="compare-toggle"
+            aria-expanded={compare}
+            onClick={() => setCompare((v) => !v)}
+            className="ml-auto inline-flex items-center gap-0.5 font-medium text-orange-700 hover:underline"
+          >
+            Сравнить <ChevronDown size={12} className={compare ? 'rotate-180 transition' : 'transition'} />
+          </button>
+        ) : null}
       </div>
-    ) : null}
-    {currentInfo && (
-      <div className="pl-6">
-        <ResetInfo info={currentInfo} compact />
-      </div>
-    )}
-    {transcriptChars ? (
-      <div className="pl-6 pt-1">
-        <ProviderAdvice
-          settings={settings}
-          chars={transcriptChars}
-          {...(durationSec ? { durationSec } : {})}
-          onChoose={(provider) => void repo.save({ ...settings, summaryProvider: provider })}
-        />
-      </div>
-    ) : null}
+      {compare && transcriptChars ? <ProviderAdvice settings={settings} chars={transcriptChars} {...(durationSec ? { durationSec } : {})} onChoose={choosePreset} /> : null}
     </div>
   );
 }
