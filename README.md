@@ -62,6 +62,8 @@
 
 ## Архитектура
 
+Подробно, за что отвечает каждый файл: [`docs/FILES.md`](docs/FILES.md). История изменений: [`CHANGELOG.md`](CHANGELOG.md).
+
 Гексагональная (порты и адаптеры). Domain не зависит от инфраструктуры; зависимости собираются в composition root (`extension/src/infrastructure/container.ts`, `backend/src/app.ts`).
 
 ```
