@@ -116,11 +116,12 @@ export const LLM_CATALOG: readonly LlmProviderInfo[] = [
     // Только текстовые Flash/Pro; голосовые, картинки и пр. отсекает isChatModel
     modelFilter: /^gemini-([\d.]+-)?(flash|pro)/,
     stripModelPrefix: 'models/',
-    // Окно 1 млн токенов: 5-часовое видео — 2 части вместо 30+
-    maxCharsPerRequest: 200_000,
+    // Части по ~80 тыс. символов пишутся параллельно: 3 средних запроса быстрее одного
+    // огромного (у которого и ответ длинный, и риск таймаута). 5-часовое видео — 5 частей
+    maxCharsPerRequest: 80_000,
     maxOutputTokens: 8_000,
-    maxParallel: 2,
-    secondsPerRequest: 50,
+    maxParallel: 3,
+    secondsPerRequest: 30,
     dailyRequests: 250,
   },
   {

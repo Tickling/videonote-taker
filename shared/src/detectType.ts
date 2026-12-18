@@ -38,7 +38,8 @@ export function buildDetectTypePrompt(input: DetectTypeInput): ChatPrompt {
     'Верни ТОЛЬКО валидный JSON: {"type": "educational|interview|entertainment|movie", "reason": "почему, одно предложение"}',
   ].join('\n');
   const user = `${input.title ? `Название: ${input.title}\n\n` : ''}Фрагменты транскрипта:\n${sampleTranscript(input.segments)}`;
-  return { system, user };
+  // Ответ — одно слово в JSON: длинный вывод не нужен
+  return { system, user, maxTokens: 300 };
 }
 
 export function parseDetectedType(raw: string): VideoTypeId | null {

@@ -13,7 +13,7 @@ describe('SummaryEstimate', () => {
     expect(free[0]?.info.id).toBe(SummaryProvider.GEMINI);
     const gemini = estimateProvider(providerInfo(SummaryProvider.GEMINI), FIVE_HOURS);
     const groq = estimateProvider(providerInfo(SummaryProvider.GROQ), FIVE_HOURS);
-    expect(gemini.requests).toBe(4); // 2 части + объединение + тип видео
+    expect(gemini.requests).toBe(7); // 5 частей (по 3 параллельно) + объединение + тип видео
     expect(gemini.seconds).toBeLessThan(180);
     expect(groq.requests).toBe(44); // 36 частей + 7 объединений + определение типа
     expect(groq.seconds).toBeGreaterThan(10 * 60);

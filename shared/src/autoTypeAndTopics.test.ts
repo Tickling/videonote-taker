@@ -213,6 +213,24 @@ describe('прогресс и оставшееся время', () => {
     expect(updates.at(-1)).toMatchObject({ done: 13, eta: 0 });
   });
 
+  it('«Авто»: progress is reported before type detection, detection counts as a step', async () => {
+    const updates: Array<[number, number]> = [];
+    let detected = false;
+    await summarizeTranscript(
+      async (prompt) => {
+        if (prompt.system.includes('определяешь жанр видео')) {
+          expect(updates[0]).toEqual([0, 2]); // уже показали 0 из 2 (тип + одна часть)
+          detected = true;
+          return '{"type":"educational"}';
+        }
+        return JSON.stringify({ shortResume: 'S', ideas: ['I'] });
+      },
+      { segments: [{ start: 0, text: 'Лекция про нефть' }], videoType: 'auto', language: 'ru', maxCharsPerRequest: 10_000, onProgress: (d, t) => updates.push([d, t]) },
+    );
+    expect(detected).toBe(true);
+    expect(updates.at(-1)).toEqual([2, 2]);
+  });
+
   it('with a typical provider speed the ETA is shown right away, before own statistics', async () => {
     const updates: Array<number | undefined> = [];
     const segments = Array.from({ length: 200 }, (_, i) => ({ start: i * 30, text: `Фраза номер ${i} `.repeat(20) }));

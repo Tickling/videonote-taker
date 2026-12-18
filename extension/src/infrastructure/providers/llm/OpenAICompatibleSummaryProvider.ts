@@ -76,9 +76,10 @@ export class OpenAICompatibleSummaryProvider implements ISummaryService {
       baseURL: this.config.baseURL,
       dangerouslyAllowBrowser: true,
       fetch: unwrapArrayErrors,
-      // 429 разбираем сами (переключение на другую модель); SDK повторяет только сбои сети
-      maxRetries: 2,
-      timeout: 180_000,
+      // 429 разбираем сами (переключение на другую модель); SDK повторяет только сбои сети —
+      // один раз, иначе зависший запрос с повторами тянется до 9 минут
+      maxRetries: 1,
+      timeout: 150_000,
     });
     // Общий для всех провайдеров: при переключении на другой провайдер готовые части тоже не теряются
     this.cache ??= new LlmResponseCache('llm');
@@ -154,7 +155,19 @@ export class OpenAICompatibleSummaryProvider implements ISummaryService {
     };
 
     // Последнее сообщение о прогрессе — чтобы во время ожидания лимита показать, где мы
-    const last: { progress: number; etaSeconds?: number } = { progress: 0 };
+    const last: { progress: number; etaSeconds?: number; done: number; total: number; at: number } = { progress: 0, done: 0, total: 1, at: Date.now() };
+    // Внутри долгого запроса процент плавно растёт по типичной скорости (не выше 90% шага),
+    // чтобы полоса не стояла на месте минуту
+    const ticker = setInterval(() => {
+      const expected = this.config.secondsPerRequest * 1000;
+      const fraction = Math.min(0.9, (Date.now() - last.at) / expected);
+      const progress = Math.min(99, Math.round(((last.done + fraction) / last.total) * 100));
+      if (progress > last.progress) {
+        last.progress = progress;
+        const left = last.etaSeconds !== undefined ? Math.max(1, Math.round(last.etaSeconds - (Date.now() - last.at) / 1000)) : undefined;
+        options.onProgress?.({ progress, stage: `Пишем конспект · ${this.config.name}`, ...(left !== undefined ? { etaSeconds: left } : {}) });
+      }
+    }, 3_000);
 
     const complete = async (prompt: ChatPrompt, lane = 0): Promise<string> => {
       const key = await cache.key([prompt.system, prompt.user, String(maxTokens(prompt))]);
@@ -187,7 +200,10 @@ export class OpenAICompatibleSummaryProvider implements ISummaryService {
         screenshotTimestamps: screenshots.map((s) => s.timestamp.seconds),
         ...(options.title ? { title: options.title } : {}),
         onProgress: (done, total, etaSeconds) => {
-          last.progress = Math.round((done / total) * 100);
+          last.done = done;
+          last.total = total;
+          last.at = Date.now();
+          last.progress = Math.max(last.progress, Math.round((done / total) * 100));
           if (etaSeconds !== undefined) last.etaSeconds = etaSeconds;
           options.onProgress?.({
             progress: last.progress,
@@ -197,6 +213,7 @@ export class OpenAICompatibleSummaryProvider implements ISummaryService {
           });
         },
       });
+      clearInterval(ticker);
       return {
         shortResume: raw.shortResume,
         detailedNotes: raw.detailedNotes,
@@ -214,6 +231,7 @@ export class OpenAICompatibleSummaryProvider implements ISummaryService {
         ...(mostUsed(used) ? { model: mostUsed(used)! } : {}),
       };
     } catch (error) {
+      clearInterval(ticker);
       this.logger.error('llm request failed', { provider: this.config.id, error: String(error) });
       const name = this.config.name;
       const blocked = error instanceof OpenAI.APIError && isLocationBlocked(error.message);

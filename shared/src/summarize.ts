@@ -137,18 +137,31 @@ function dedupeTimed(items: RawTimedItem[], max: number): RawTimedItem[] {
   return Array.from({ length: max }, (_, i) => out[Math.floor(i * step)]).filter((x): x is RawTimedItem => Boolean(x));
 }
 
-export async function summarizeTranscript(complete: ChatCompletionFn, options: SummarizeOptions): Promise<SummarizeResult> {
-  if (options.videoType !== 'auto') return { ...(await summarizeAs(complete, options, options.videoType)), videoType: options.videoType, autoDetected: false };
-  const videoType = await detectVideoType(complete, { segments: options.segments, ...(options.title ? { title: options.title } : {}) });
-  return { ...(await summarizeAs(complete, options, videoType)), videoType, autoDetected: true };
+type Tracker = { report: () => void; step: () => void };
+
+/** Сколько шагов (запросов) уйдёт на конспект — для процента и оценки времени. */
+function stepsFor(options: SummarizeOptions): number {
+  const parts = splitTranscript(formatTranscriptForPrompt(options.segments), options.maxCharsPerRequest).length;
+  return parts + countMergeSteps(parts);
 }
 
-async function summarizeAs(complete: ChatCompletionFn, options: SummarizeOptions, videoType: VideoTypeId): Promise<RawSummary> {
+export async function summarizeTranscript(complete: ChatCompletionFn, options: SummarizeOptions): Promise<SummarizeResult> {
+  const auto = options.videoType === 'auto';
+  // Один счётчик на всё: определение типа — тоже шаг, прогресс и время видны с первой секунды
+  const progress = progressTracker(stepsFor(options) + (auto ? 1 : 0), options);
+  progress.report();
+  if (options.videoType !== 'auto') return { ...(await summarizeAs(complete, options, options.videoType, progress)), videoType: options.videoType, autoDetected: false };
+  const videoType = await detectVideoType(complete, { segments: options.segments, ...(options.title ? { title: options.title } : {}) });
+  progress.step();
+  return { ...(await summarizeAs(complete, options, videoType, progress)), videoType, autoDetected: true };
+}
+
+async function summarizeAs(complete: ChatCompletionFn, options: SummarizeOptions, videoType: VideoTypeId, tracker?: Tracker): Promise<RawSummary> {
   const text = formatTranscriptForPrompt(options.segments);
   if (!text) throw new Error('Транскрипт пуст — нечего конспектировать');
   const parts = splitTranscript(text, options.maxCharsPerRequest);
-  const progress = progressTracker(parts.length + countMergeSteps(parts.length), options);
-  progress.report();
+  const progress = tracker ?? progressTracker(parts.length + countMergeSteps(parts.length), options);
+  if (!tracker) progress.report();
 
   const prompt = (transcript: string, index: number, count: number): ChatPrompt =>
     buildSummaryPrompt({
