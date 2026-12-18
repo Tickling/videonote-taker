@@ -22,9 +22,13 @@ if ! command -v yt-dlp >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1; t
 fi
 
 [ -f .env ] || cp .env.example .env
-if [ ! -d node_modules ]; then
+# Компоненты ставятся заново, если их нет или после обновления изменился их список
+DEPS_HASH="$(shasum -a 256 package.json | cut -d' ' -f1)"
+MISSING="$(node -e "const d=require('./package.json').dependencies;const fs=require('fs');console.log(Object.keys(d).filter(n=>!fs.existsSync('node_modules/'+n)).join(' '))")"
+if [ ! -d node_modules ] || [ "$(cat node_modules/.videonote-deps 2>/dev/null)" != "$DEPS_HASH" ] || [ -n "$MISSING" ]; then
   echo "[i] Первый запуск: устанавливаю компоненты сервера (1-2 минуты)..."
   npm install --omit=dev --no-audit --no-fund || { read -r -p "Ошибка установки. Enter для выхода"; exit 1; }
+  echo "$DEPS_HASH" > node_modules/.videonote-deps
 fi
 
 echo
