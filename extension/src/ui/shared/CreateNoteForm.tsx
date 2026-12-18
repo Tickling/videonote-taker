@@ -179,7 +179,7 @@ export function PodcastStatus({ state, onRetry, onRecord, onStop, onDownloadAgai
     <div className="space-y-1.5" data-testid="podcast-status">
       {state.error && <ErrorBanner error={state.error} onRetry={onRetry} />}
       {state.canRecord && onRecord && (
-        <Button className="w-full" onClick={onRecord} data-testid="podcast-record">
+        <Button className="w-full" variant="primary" onClick={onRecord} data-testid="podcast-record">
           <Mic size={14} /> Записать звук вкладки (в реальном времени)
         </Button>
       )}

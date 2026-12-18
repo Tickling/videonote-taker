@@ -505,6 +505,13 @@ check('popup: экспорт Word с правильным именем файл�
   check('popup: «Создать подкаст» включается в настройках, по умолчанию только конспект', hiddenByDefault && bothShown);
   check('popup: после готового подкаста кнопку можно нажать снова', await popup.getByTestId('create-podcast').isEnabled());
   check('popup: подкаст — вся аудиодорожка в MP3 скачана с названием видео', podcastFile === 'Основы Python за 10 минут.mp3', podcastFile);
+  // Сервер не видит YouTube (VPN только в браузере) — понятное объяснение, что делать
+  await popup.getByPlaceholder(/YouTube/).fill('https://www.youtube.com/watch?v=netfail0001');
+  await popup.getByTestId('create-podcast').click();
+  await popup.getByText(/VPN в браузере работает только для браузера/).waitFor({ timeout: 20000 });
+  check('popup: подкаст без доступа сервера к YouTube → объяснение про VPN в браузере', true);
+  await popup.getByPlaceholder(/YouTube/).fill('https://youtu.be/lesson0001');
+  await popup.getByText('Основы Python за 10 минут').first().waitFor();
   await popup.evaluate(async () => {
     const { settings } = await chrome.storage.local.get('settings');
     await chrome.storage.local.set({ settings: { ...settings, mainActions: 'summary' } });

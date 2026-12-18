@@ -153,6 +153,7 @@
 | `src/routes/podcast.ts` | API подкаста: создать, статус, скачать файл |
 | `src/domain/*.ts` | Типы, интерфейсы, ошибки сервера |
 | `src/infrastructure/adapters/YtDlpAdapter.ts` | Скачивание через yt-dlp (с поддержкой прокси) |
+| `src/infrastructure/adapters/proxyDetector.ts` | Поиск прокси VPN-программы на компьютере, если сайт недоступен напрямую |
 | `src/infrastructure/adapters/SubtitlesExtractorAdapter.ts`, `subtitleParser.ts` | Субтитры и их чистка от повторов |
 | `src/infrastructure/adapters/FfmpegAudio.ts`, `WorkDirFactory.ts` | Нарезка аудио и временные папки |
 | `src/infrastructure/providers/*.ts` | Whisper (OpenAI и локальный), конспект через нейросеть |

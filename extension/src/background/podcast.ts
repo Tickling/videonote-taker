@@ -28,6 +28,12 @@ const NEEDS_SERVER = buildConfig.storeBuild
   ? 'Быстрый подкаст в этой версии недоступен. Можно записать звук вкладки: видео проиграется с начала до конца, запись идёт в реальном времени.'
   : 'Быстрый подкаст делает локальный сервер VideoNote, а он не запущен. Запустите start-backend из папки программы и нажмите «Повторить» — или запишите звук вкладки: видео проиграется с начала до конца, запись идёт в реальном времени.';
 
+/** Сервер — отдельная программа: VPN-расширение браузера на неё не действует. */
+export const VPN_ONLY_IN_BROWSER =
+  'Сервер на вашем компьютере не может открыть YouTube: VPN в браузере работает только для браузера, а сервер — отдельная программа. ' +
+  'Что можно сделать: 1) нажмите «Записать звук вкладки» ниже — запись идёт через VPN браузера (в реальном времени); ' +
+  '2) включите VPN для всего компьютера (VPN-программа, режим «системный прокси» или TUN) и нажмите «Повторить» — сервер сам найдёт VPN-программу.';
+
 export class PodcastRunner {
   private readonly recordings = new Map<number, { noteId: string; timer: ReturnType<typeof setInterval> }>();
 
@@ -62,7 +68,8 @@ export class PodcastRunner {
         await new Promise((r) => setTimeout(r, POLL_MS));
         const job = await this.backend.getPodcastStatus(jobId);
         if (job.status === 'failed') {
-          await this.set({ ...base, status: 'failed', progress: 0, stage: 'Ошибка', canRecord, error: job.error ?? { code: 'PODCAST_FAILED', message: 'Не удалось сделать подкаст.' } });
+          const error = job.error?.code === 'NETWORK_ERROR' ? { code: 'NETWORK_ERROR', message: VPN_ONLY_IN_BROWSER } : (job.error ?? { code: 'PODCAST_FAILED', message: 'Не удалось сделать подкаст.' });
+          await this.set({ ...base, status: 'failed', progress: 0, stage: 'Ошибка', canRecord, error });
           return;
         }
         if (job.status === 'completed' && job.fileUrl) {
