@@ -1,10 +1,10 @@
-import { FolderOpen, Headphones, Mic, Sparkles, Square } from 'lucide-react';
+import { FolderOpen, Headphones, Loader2, Mic, Sparkles, Square } from 'lucide-react';
 import type { MainActions } from '@domain/valueObjects/UserSettings';
 import type { VideoType } from '@domain/valueObjects/VideoType';
 import type { VideoNote } from '@domain/entities/VideoNote';
 import { promptChars } from '@application/services/SummaryEstimate';
 import type { PodcastState, RealtimeState, TaskState } from '@infrastructure/messaging/messages';
-import { Button, ErrorBanner, LanguageSelect, ProgressBar, VideoTypeSelector } from './components';
+import { Button, cx, ErrorBanner, LanguageSelect, ProgressBar, VideoTypeSelector } from './components';
 import { ModelQuickSwitch } from './ModelQuickSwitch';
 
 interface Props {
@@ -42,16 +42,21 @@ export function CreateNoteForm(p: Props) {
   const actions: MainActions = p.podcast ? (p.mainActions ?? 'summary') : 'summary';
   const showSummary = actions !== 'podcast';
   const podcastBusy = p.podcast?.state?.status === 'running' || p.podcast?.state?.status === 'recording';
+  // Выделена та кнопка, чья работа идёт сейчас; в покое — конспект (действие по умолчанию)
+  const highlight: 'summary' | 'podcast' = actions === 'podcast' || (podcastBusy && !running) ? 'podcast' : 'summary';
+  const onPodcast = p.podcast?.onCreate;
   const podcastButton = p.podcast && (
     <Button
       data-testid="create-podcast"
-      variant={actions === 'podcast' ? 'primary' : 'secondary'}
-      className="flex-1"
-      onClick={p.podcast.onCreate}
-      disabled={!p.canCreate || podcastBusy}
+      variant={highlight === 'podcast' ? 'primary' : 'secondary'}
+      className={cx('flex-1', podcastBusy && 'cursor-wait')}
+      onClick={() => {
+        if (!podcastBusy) onPodcast?.();
+      }}
+      disabled={!p.canCreate}
       title="Вся аудиодорожка видео одним файлом — слушать как подкаст. Не зависит от типа видео и нейросети"
     >
-      <Headphones size={16} /> {actions === 'both' ? 'Подкаст' : 'Создать подкаст'}
+      {podcastBusy ? <Loader2 size={16} className="animate-spin" /> : <Headphones size={16} />} {actions === 'both' ? (podcastBusy ? 'Подкаст…' : 'Подкаст') : podcastBusy ? 'Делаем подкаст…' : 'Создать подкаст'}
     </Button>
   );
   return (
@@ -60,8 +65,16 @@ export function CreateNoteForm(p: Props) {
       <div className="flex gap-2">
         {showSummary && <LanguageSelect value={p.language} onChange={p.onLanguageChange} className={actions === 'both' ? 'w-24' : 'w-32'} />}
         {showSummary && (
-          <Button variant="primary" className="flex-1" onClick={p.onCreate} disabled={!p.canCreate || running}>
-            <Sparkles size={16} /> {actions === 'both' ? 'Конспект' : p.hasNote ? 'Обновить конспект' : 'Создать конспект'}
+          <Button
+            variant={highlight === 'summary' ? 'primary' : 'secondary'}
+            className={cx('flex-1', running && 'cursor-wait')}
+            onClick={() => {
+              if (!running) p.onCreate();
+            }}
+            disabled={!p.canCreate}
+          >
+            {running ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}{' '}
+            {actions === 'both' ? (running ? 'Конспект…' : 'Конспект') : running ? 'Пишем конспект…' : p.hasNote ? 'Обновить конспект' : 'Создать конспект'}
           </Button>
         )}
         {actions !== 'summary' && podcastButton}
