@@ -6,6 +6,10 @@ export enum TranscriptionProvider {
 
 export enum SummaryProvider {
   GROQ = 'groq', // Бесплатно, по умолчанию
+  GEMINI = 'gemini', // Бесплатно (ключ Google AI Studio)
+  OPENROUTER = 'openrouter', // Бесплатно (модели «:free»)
+  CEREBRAS = 'cerebras', // Бесплатно
+  MISTRAL = 'mistral', // Бесплатно (тариф Experiment)
   OPENAI_GPT4O = 'gpt4o', // Платно, опционально
 }
 

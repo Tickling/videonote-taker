@@ -1,6 +1,6 @@
-import type { RawSummary, VideoTypeId } from '@shared/summaryContract.js';
+import type { RawSummary, VideoTypeChoice, VideoTypeId } from '@shared/summaryContract.js';
 
-export type { VideoTypeId };
+export type { VideoTypeChoice, VideoTypeId };
 export type TranscriptionMode = 'auto' | 'subtitles' | 'whisper' | 'local_whisper';
 export type TranscriptSource = 'subtitles' | 'whisper' | 'local_whisper';
 export type SummaryProviderId = 'groq' | 'gpt4o';
@@ -28,6 +28,8 @@ export interface TimedItem {
 export interface SummaryResult extends RawSummary {
   markdown: string;
   videoType: VideoTypeId;
+  /** Тип определён автоматически (запрос с videoType: 'auto') */
+  autoDetected: boolean;
   provider: SummaryProviderId;
 }
 
@@ -45,7 +47,7 @@ export interface Job {
   id: string;
   videoUrl: string;
   language: string;
-  videoType: VideoTypeId;
+  videoType: VideoTypeChoice;
   mode: TranscriptionMode;
   generateSummary: boolean;
   status: JobStatusValue;

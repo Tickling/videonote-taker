@@ -5,6 +5,7 @@ import type {
   IBackendClient,
   JobSegmentDto,
   JobStatus,
+  PodcastJobStatus,
   TranscribeByUrlOptions,
 } from '@domain/ports/IBackendClient';
 import type { ILogger } from '@domain/ports/ILogger';
@@ -98,6 +99,19 @@ export class BackendAPIAdapter implements IBackendClient {
 
   async health(): Promise<BackendHealth> {
     return this.request<BackendHealth>('/api/health', { method: 'GET' }, 1, 4000);
+  }
+
+  async startPodcast(url: string): Promise<{ jobId: string }> {
+    return this.request<{ jobId: string }>('/api/podcast', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ videoUrl: url }) }, 1, 8000);
+  }
+
+  async getPodcastStatus(jobId: string): Promise<PodcastJobStatus> {
+    return this.request<PodcastJobStatus>(`/api/podcast/${encodeURIComponent(jobId)}`, { method: 'GET' }, 2, 8000);
+  }
+
+  async absoluteUrl(path: string): Promise<string> {
+    const { backendUrl } = await this.settings.get();
+    return `${backendUrl.replace(/\/+$/, '')}${path}`;
   }
 
   private async request<T>(path: string, init: RequestInit, attempts = 3, timeoutMs = 30000): Promise<T> {

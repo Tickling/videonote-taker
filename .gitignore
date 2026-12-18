@@ -16,3 +16,7 @@ release/
 dist-store/
 deploy/.env
 dist-store-e2e/
+
+# Секретный ключ лицензий — никогда не коммитить
+*.pem
+!e2e/fixtures/test-license-key.pem

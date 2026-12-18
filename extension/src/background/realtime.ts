@@ -37,6 +37,17 @@ function base64ToBlob(base64: string, mimeType: string): Blob {
   return new Blob([bytes], { type: mimeType });
 }
 
+/** Один offscreen-документ на расширение: запись для real-time и для подкаста. */
+export async function ensureOffscreen(): Promise<void> {
+  const contexts = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT] });
+  if (contexts.length > 0) return;
+  await chrome.offscreen.createDocument({
+    url: OFFSCREEN_URL,
+    reasons: [chrome.offscreen.Reason.USER_MEDIA],
+    justification: 'Запись звука вкладки: транскрибация в реальном времени и подкаст',
+  });
+}
+
 /** Real-time транскрибация: tabCapture → offscreen MediaRecorder → Whisper. */
 export class RealtimeController {
   private readonly sessions = new Map<number, Session>();
@@ -165,14 +176,8 @@ export class RealtimeController {
     }
   }
 
-  private async ensureOffscreen(): Promise<void> {
-    const contexts = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT] });
-    if (contexts.length > 0) return;
-    await chrome.offscreen.createDocument({
-      url: OFFSCREEN_URL,
-      reasons: [chrome.offscreen.Reason.USER_MEDIA],
-      justification: 'Запись звука вкладки для транскрибации в реальном времени',
-    });
+  private ensureOffscreen(): Promise<void> {
+    return ensureOffscreen();
   }
 
   private async setState(state: Omit<RealtimeState, 'updatedAt'>): Promise<RealtimeState> {

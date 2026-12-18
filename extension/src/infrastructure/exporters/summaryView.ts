@@ -1,4 +1,5 @@
 import type { Summary } from '@domain/entities/Summary';
+import { VideoType } from '@domain/valueObjects/VideoType';
 import type { RawSummary } from '@shared/summaryContract';
 import { buildSummarySections, type SummarySection } from '@shared/summaryLayout';
 
@@ -8,6 +9,7 @@ export function toRawSummary(summary: Summary): RawSummary {
     shortResume: summary.shortResume,
     keyPoints: summary.keyPoints.map((k) => ({ text: k.text, timestamp: k.timestamp.seconds })),
     detailedNotes: summary.detailedNotes,
+    topics: [], // темы уже сохранены в detailedNotes
     quotes: summary.quotes.map((q) => ({ text: q.text, timestamp: q.timestamp.seconds })),
     ideas: summary.ideas ?? [],
     conclusions: summary.conclusions ?? [],
@@ -19,7 +21,9 @@ export function toRawSummary(summary: Summary): RawSummary {
 }
 
 export function summarySections(summary: Summary): SummarySection[] {
-  return buildSummarySections(toRawSummary(summary), summary.videoType);
+  // Конспект всегда пишется по конкретному типу; «Авто» здесь только у битых данных
+  const type = summary.videoType === VideoType.AUTO ? VideoType.EDUCATIONAL : summary.videoType;
+  return buildSummarySections(toRawSummary(summary), type);
 }
 
 export type { SummarySection };

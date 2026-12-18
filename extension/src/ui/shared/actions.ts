@@ -1,8 +1,14 @@
+import { rememberReturnTab } from '@infrastructure/adapters/returnTab';
 import type { VideoType } from '@domain/valueObjects/VideoType';
 import { sendToBackground, type GuideName } from '@infrastructure/messaging/messages';
 
 export function openSettings(): void {
-  void chrome.runtime.openOptionsPage();
+  void rememberReturnTab().finally(() => void chrome.runtime.openOptionsPage());
+}
+
+/** Настройки, раздел «Pro»: тарифы, пробный период, ввод ключа. */
+export function openProSettings(): void {
+  void sendToBackground({ type: 'open-settings', section: 'pro' });
 }
 
 export function openGuide(guide: GuideName): void {

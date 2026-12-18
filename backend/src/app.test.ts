@@ -177,4 +177,33 @@ describe('HTTP API', () => {
     expect(res.statusCode).toBe(503);
     expect(res.json()).toMatchObject({ error: { code: 'LOCAL_WHISPER_NOT_CONFIGURED' } });
   });
+
+  it('makes a podcast: the whole audio track as a downloadable MP3', async () => {
+    const res = await app.inject({ method: 'POST', url: '/api/podcast', payload: { videoUrl: 'https://youtu.be/lesson0001' } });
+    expect(res.statusCode).toBe(202);
+    const { jobId } = res.json() as { jobId: string };
+    let status: Record<string, unknown> = {};
+    for (let i = 0; i < 200; i += 1) {
+      status = (await app.inject({ method: 'GET', url: `/api/podcast/${jobId}` })).json() as Record<string, unknown>;
+      if (status['status'] !== 'processing') break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    expect(status).toMatchObject({ status: 'completed', progress: 100, title: 'Тестовое видео lesson0001', fileName: 'Тестовое видео lesson0001.mp3' });
+    const file = await app.inject({ method: 'GET', url: status['fileUrl'] as string });
+    expect(file.statusCode).toBe(200);
+    expect(file.headers['content-type']).toBe('audio/mpeg');
+    expect(String(file.headers['content-disposition'])).toContain(encodeURIComponent('Тестовое видео lesson0001.mp3'));
+    expect(file.rawPayload.length).toBeGreaterThan(1000);
+  });
+
+  it('podcast: a private video gives a clear error', async () => {
+    const { jobId } = (await app.inject({ method: 'POST', url: '/api/podcast', payload: { videoUrl: 'https://www.youtube.com/watch?v=private001' } })).json() as { jobId: string };
+    let status: Record<string, unknown> = {};
+    for (let i = 0; i < 200; i += 1) {
+      status = (await app.inject({ method: 'GET', url: `/api/podcast/${jobId}` })).json() as Record<string, unknown>;
+      if (status['status'] !== 'processing') break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    expect(status).toMatchObject({ status: 'failed', error: { code: 'VIDEO_PRIVATE' } });
+  });
 });

@@ -11,6 +11,7 @@ export interface GenerateSummaryCommand {
   videoType?: VideoType;
   language?: string;
   onProgress?: ProgressListener;
+  onNotice?: (message: string) => void;
 }
 
 export class GenerateSummaryUseCase {
@@ -36,18 +37,20 @@ export class GenerateSummaryUseCase {
         language,
         title: note.title,
         ...(command.onProgress ? { onProgress: command.onProgress } : {}),
+        ...(command.onNotice ? { onNotice: command.onNotice } : {}),
       });
       // Перечитываем: пока шла генерация, могли добавиться скриншоты
       const fresh = (await this.notes.findById(note.id)) ?? note;
       const updated: VideoNote = {
         ...fresh,
-        videoType,
+        // При «Авто» сервис вернул определённый тип — он и сохраняется в заметке
+        videoType: summary.videoType,
         language,
-        summary: { ...summary, videoType, provider, createdAt: new Date() },
+        summary: { ...summary, provider: summary.provider || provider, createdAt: new Date() },
         updatedAt: new Date(),
       };
       await this.notes.save(updated);
-      this.logger.info('summary generated', { note: note.id, provider, videoType });
+      this.logger.info('summary generated', { note: note.id, provider, videoType: summary.videoType, autoDetected: summary.autoDetected ?? false });
       return updated;
     } catch (error) {
       if (error instanceof DomainError) throw error;

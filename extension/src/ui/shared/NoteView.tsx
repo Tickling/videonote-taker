@@ -5,14 +5,16 @@ import type { VideoNote } from '@domain/entities/VideoNote';
 import { Timestamp } from '@domain/valueObjects/Timestamp';
 import type { VideoType } from '@domain/valueObjects/VideoType';
 import { summarySections, type SummarySection } from '@infrastructure/exporters/summaryView';
-import { PLATFORM_LABELS, SUMMARY_PROVIDER_LABELS, TRANSCRIPT_SOURCE_LABELS, VIDEO_TYPE_HINTS, VIDEO_TYPE_LABELS } from '@infrastructure/exporters/labels';
+import { PLATFORM_LABELS, summaryProviderText, TRANSCRIPT_SOURCE_LABELS, VIDEO_TYPE_HINTS, VIDEO_TYPE_LABELS, videoTypeText } from '@infrastructure/exporters/labels';
 import { downloadBlob } from './actions';
 import { Button, cx, Tabs } from './components';
 import { useContainer } from './hooks';
 
-export type NoteTab = 'summary' | 'transcript' | 'screenshots';
+export type NoteTab = 'brief' | 'summary' | 'transcript' | 'screenshots';
 
 interface NoteViewProps {
+  /** Показать только эти вкладки (в popup — только скриншоты, чтобы было место) */
+  only?: NoteTab[];
   note: VideoNote;
   /** Sidebar: перемотать видео на странице. Иначе таймкод открывает видео в новой вкладке. */
   onSeek?: (seconds: number) => void;
@@ -44,6 +46,11 @@ function TimeLink({ seconds, note, onSeek }: { seconds: number; note: VideoNote;
   );
 }
 
+/** Однострочный Markdown (**жирный**, *курсив*, `код`) без лишних абзацев — для пунктов списка. */
+function InlineMarkdown({ text }: { text: string }) {
+  return <ReactMarkdown components={{ p: ({ children }) => <>{children}</> }}>{text}</ReactMarkdown>;
+}
+
 /** [ММ:СС] в Markdown → кликабельные ссылки. */
 function linkify(markdown: string): string {
   return markdown.replace(/\[(\d{1,2}(?::\d{2}){1,2})\](?!\()/g, (_m, code: string) => `[${code}](#t=${code})`);
@@ -66,9 +73,9 @@ function SectionView({
   switch (section.kind) {
     case 'text':
       return (
-        <section>
+        <section className="prose-note text-sm leading-relaxed text-slate-800">
           <H3>{section.title}</H3>
-          <p className="text-sm leading-relaxed text-slate-800">{section.text}</p>
+          <ReactMarkdown components={{ a: markdownLink }}>{linkify(section.text)}</ReactMarkdown>
         </section>
       );
     case 'markdown':
@@ -84,7 +91,9 @@ function SectionView({
           <H3>{section.title}</H3>
           <ul className="list-disc space-y-1 pl-5 text-sm text-slate-800">
             {section.items.map((item, i) => (
-              <li key={i}>{item}</li>
+              <li key={i}>
+                <InlineMarkdown text={item} />
+              </li>
             ))}
           </ul>
         </section>
@@ -191,7 +200,7 @@ function SummaryPanel({ note, onSeek, onGenerateSummary, summaryBusy, header }: 
             <SectionView key={section.title} section={section} note={note} markdownLink={markdownLink} {...(onSeek ? { onSeek } : {})} />
           ))}
           <p className="text-[11px] text-slate-400">
-            Конспект: {SUMMARY_PROVIDER_LABELS[s.provider]} · {VIDEO_TYPE_LABELS[s.videoType].label}
+            Конспект: {summaryProviderText(s)} · {videoTypeText(note)}
           </p>
           {onGenerateSummary && (
             <div className="flex items-center gap-1.5 border-t border-slate-100 pt-3">
@@ -250,6 +259,43 @@ function TranscriptPanel({ note, onSeek }: Pick<NoteViewProps, 'note' | 'onSeek'
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/** Три главные мысли видео: главные идеи, а если их нет — первые предложения краткого содержания. */
+export function briefPoints(note: VideoNote): string[] {
+  const s = note.summary;
+  if (!s) return [];
+  const ideas = (s.ideas ?? []).filter(Boolean);
+  if (ideas.length > 0) return ideas.slice(0, 3);
+  return s.shortResume
+    .replace(/\s+/g, ' ')
+    .split(/(?<=[.!?…])\s+(?=[A-ZА-ЯЁ«*])/)
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .slice(0, 3);
+}
+
+export function BriefPanel({ note }: Pick<NoteViewProps, 'note'>) {
+  const points = briefPoints(note);
+  if (points.length === 0) {
+    return <p className="p-4 text-sm text-slate-500">Конспекта ещё нет — нажмите «Создать конспект». Здесь появятся три главные мысли видео.</p>;
+  }
+  return (
+    <div className="space-y-2 p-4" data-testid="brief">
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">О чём видео — коротко</p>
+      <ol className="space-y-1.5">
+        {points.map((p, i) => (
+          <li key={p} className="flex gap-2 text-sm leading-snug text-slate-800">
+            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-orange-100 text-[11px] font-semibold text-orange-700">{i + 1}</span>
+            <span>
+              <InlineMarkdown text={p} />
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="text-[11px] text-slate-500">Полный конспект — кнопка «Конспект» внизу, а также файлы Word и Markdown.</p>
     </div>
   );
 }
@@ -325,31 +371,32 @@ export function ExportBar({ note }: { note: VideoNote }) {
 }
 
 export function NoteMeta({ note }: { note: VideoNote }) {
-  const type = VIDEO_TYPE_LABELS[note.videoType];
   return (
     <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
       <span className="rounded-full bg-slate-100 px-2 py-0.5">{PLATFORM_LABELS[note.platform]}</span>
-      <span className="rounded-full bg-slate-100 px-2 py-0.5">
-        {type.emoji} {type.label}
-      </span>
+      <span className="rounded-full bg-slate-100 px-2 py-0.5">{videoTypeText(note)}</span>
       <span>{note.updatedAt.toLocaleDateString('ru-RU')}</span>
     </div>
   );
 }
 
 export function NoteView(props: NoteViewProps) {
-  const [localTab, setLocalTab] = useState<NoteTab>(props.note.summary || !props.note.transcript.segments.length ? 'summary' : 'transcript');
-  const tab = props.tab ?? localTab;
+  const initial: NoteTab = props.only?.[0] ?? (props.note.summary || !props.note.transcript.segments.length ? 'summary' : 'transcript');
+  const [localTab, setLocalTab] = useState<NoteTab>(initial);
+  const tab = props.only && !props.only.includes(props.tab ?? localTab) ? initial : (props.tab ?? localTab);
   const setTab = props.onTabChange ?? setLocalTab;
   const { note } = props;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <Tabs
-        tabs={[
-          { id: 'summary', label: 'Конспект' },
-          { id: 'transcript', label: 'Транскрипт', count: note.transcript.segments.length },
-          { id: 'screenshots', label: 'Скриншоты', count: note.screenshots.length },
-        ]}
+        tabs={(
+          [
+            { id: 'brief', label: 'Кратко' },
+            { id: 'summary', label: 'Конспект' },
+            { id: 'transcript', label: 'Транскрипт', count: note.transcript.segments.length },
+            { id: 'screenshots', label: 'Скриншоты', count: note.screenshots.length },
+          ] as Array<{ id: NoteTab; label: string; count?: number }>
+        ).filter((t) => (props.only ? props.only.includes(t.id) : t.id !== 'brief'))}
         value={tab}
         onChange={setTab}
       />
@@ -363,6 +410,7 @@ export function NoteView(props: NoteViewProps) {
             {...(props.summaryBusy !== undefined ? { summaryBusy: props.summaryBusy } : {})}
           />
         )}
+        {tab === 'brief' && <BriefPanel note={note} />}
         {tab === 'transcript' && <TranscriptPanel note={note} {...(props.onSeek ? { onSeek: props.onSeek } : {})} />}
         {tab === 'screenshots' && <ScreenshotsPanel note={note} {...(props.onSeek ? { onSeek: props.onSeek } : {})} />}
       </div>

@@ -5,7 +5,7 @@ import { summaryToMarkdown } from '@shared/summaryMarkdown.js';
 import { GROQ_MODEL_PREFERENCE, isJsonModeUnsupported, isModelUnavailable, rankModels, reasoningParams } from '@shared/modelSelection.js';
 import { AppError, SummarizationError } from '../../domain/errors.js';
 import type { ILogger, ISummarizer, ISummarizerFactory } from '../../domain/ports.js';
-import type { Credentials, ProgressReporter, SummaryProviderId, SummaryResult, Transcript, VideoTypeId } from '../../domain/types.js';
+import type { Credentials, ProgressReporter, SummaryProviderId, SummaryResult, Transcript, VideoTypeChoice } from '../../domain/types.js';
 
 export const GROQ_BASE_URL = 'https://api.groq.com/openai/v1';
 
@@ -41,7 +41,7 @@ export class LlmSummarizer implements ISummarizer {
     }
   }
 
-  async summarize(transcript: Transcript, videoType: VideoTypeId, language: string, title: string | undefined, onProgress?: ProgressReporter): Promise<SummaryResult> {
+  async summarize(transcript: Transcript, videoType: VideoTypeChoice, language: string, title: string | undefined, onProgress?: ProgressReporter): Promise<SummaryResult> {
     const candidates = await this.candidateModels();
     const unavailable = new Set<string>();
     const complete = async (prompt: ChatPrompt): Promise<string> => {
@@ -54,7 +54,7 @@ export class LlmSummarizer implements ISummarizer {
             const response = await this.client.chat.completions.create({
               model,
               temperature: 0.3,
-              max_tokens: this.config.maxOutputTokens,
+              max_tokens: Math.min(this.config.maxOutputTokens, prompt.maxTokens ?? this.config.maxOutputTokens),
               ...(jsonMode ? { response_format: { type: 'json_object' as const } } : {}),
               ...reasoningParams(model),
               messages: [
@@ -90,7 +90,7 @@ export class LlmSummarizer implements ISummarizer {
         ...(title ? { title } : {}),
         onProgress: (done, total) => onProgress?.(Math.round((done / total) * 100), total > 1 ? `Пишем конспект: ${done} из ${total}…` : 'Пишем конспект…'),
       });
-      return { ...raw, markdown: summaryToMarkdown(raw, videoType, title), videoType, provider: this.config.provider };
+      return { ...raw, markdown: summaryToMarkdown(raw, raw.videoType, title), provider: this.config.provider };
     } catch (error) {
       if (error instanceof OpenAI.AuthenticationError) {
         throw new SummarizationError(`Ключ ${this.config.provider === 'groq' ? 'Groq' : 'OpenAI'} не подошёл.`, 'INVALID_API_KEY');

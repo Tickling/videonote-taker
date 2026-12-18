@@ -6,6 +6,8 @@ export interface ProgressUpdate {
   progress: number;
   /** Понятное пользователю описание этапа */
   stage: string;
+  /** Сколько примерно осталось до конца этапа, сек (если известно) */
+  etaSeconds?: number;
 }
 
 export type ProgressListener = (update: ProgressUpdate) => void;

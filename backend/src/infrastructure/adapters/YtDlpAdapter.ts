@@ -4,6 +4,7 @@ import { AppError, TranscriptionError } from '../../domain/errors.js';
 import type { IAudioDownloader, ILogger, IVideoInfoProvider } from '../../domain/ports.js';
 import type { VideoInfo } from '../../domain/types.js';
 import { CommandError, runCommand } from '../process/runCommand.js';
+import { detectLocalProxies } from './proxyDetector.js';
 
 export interface YtDlpConfig {
   bin: string;
@@ -13,7 +14,14 @@ export interface YtDlpConfig {
   proxy?: string | undefined;
   /** Передать yt-dlp текущий Node как JS-движок (нужен YouTube с 2025 г.) */
   useNodeJsRuntime: boolean;
+  /** Если сайт недоступен — поискать прокси VPN-программы на этом компьютере и повторить через него */
+  autoProxy?: boolean;
+  /** Какие адреса проверять (по умолчанию — порты популярных VPN-программ) */
+  proxyCandidates?: string[];
 }
+
+const NETWORK_FAILURE =
+  /ConnectionResetError|Connection aborted|Connection refused|timed out|getaddrinfo|Network is unreachable|Unable to download (API|webpage)|SSL: |EOF occurred|RemoteDisconnected|10054|10060|not a bot/i;
 
 const IGNORED_SUB_KEYS = new Set(['live_chat', 'rechat', 'danmaku', 'comments']);
 
@@ -41,6 +49,14 @@ export function chooseSubtitleTracks(info: VideoInfo, language: string): Subtitl
   add(auto.find((k) => base(k) === language), true);
   add(auto[0], true);
   return tracks;
+}
+
+/** «[download]  42.3% of 51.20MiB …» → 42.3 */
+export function parseProgress(text: string, onProgress: (percent: number) => void): void {
+  for (const match of text.matchAll(/\[download\]\s+([\d.]+)%/g)) {
+    const value = Number(match[1]);
+    if (Number.isFinite(value)) onProgress(Math.min(100, value));
+  }
 }
 
 function classify(error: unknown, action: string): AppError {
@@ -79,6 +95,8 @@ function classify(error: unknown, action: string): AppError {
 
 export class YtDlpAdapter implements IVideoInfoProvider, IAudioDownloader {
   private jsRuntimeSupported: Promise<boolean> | null = null;
+  /** Прокси VPN-программы, найденный автоматически (запоминается до перезапуска сервера) */
+  private detectedProxy: string | null = null;
 
   constructor(
     private readonly config: YtDlpConfig,
@@ -155,6 +173,25 @@ export class YtDlpAdapter implements IVideoInfoProvider, IAudioDownloader {
     return join(workDir, file);
   }
 
+  /**
+   * Подкаст: вся аудиодорожка в MP3 хорошего качества (~130 кбит/с, VBR).
+   * onProgress — процент скачивания по выводу yt-dlp.
+   */
+  async downloadPodcast(url: string, workDir: string, onProgress?: (percent: number) => void): Promise<string> {
+    try {
+      await this.run(
+        ['-f', 'bestaudio/best', '-x', '--audio-format', 'mp3', '--audio-quality', '5', '--newline', '-o', join(workDir, 'podcast.%(ext)s'), url],
+        3 * 60 * 60 * 1000,
+        { progress: true, ...(onProgress ? { onOutput: (text: string) => parseProgress(text, onProgress) } : {}) },
+      );
+    } catch (error) {
+      throw classify(error, 'скачать аудио');
+    }
+    const file = (await readdir(workDir)).find((f) => f.startsWith('podcast.'));
+    if (!file) throw new TranscriptionError('yt-dlp не сохранил аудиофайл');
+    return join(workDir, file);
+  }
+
   async version(): Promise<string | null> {
     try {
       return (await runCommand(this.config.bin, ['--version'], { timeoutMs: 15_000 })).stdout.trim();
@@ -163,9 +200,9 @@ export class YtDlpAdapter implements IVideoInfoProvider, IAudioDownloader {
     }
   }
 
-  private async baseArgs(): Promise<string[]> {
-    const args = ['--no-playlist', '--no-warnings', '--no-progress', '--retries', '2', '--extractor-retries', '1', '--socket-timeout', '20'];
-    if (this.config.proxy) args.push('--proxy', this.config.proxy);
+  private async baseArgs(progress = false, proxy: string | null = this.config.proxy ?? this.detectedProxy): Promise<string[]> {
+    const args = ['--no-playlist', '--no-warnings', ...(progress ? [] : ['--no-progress']), '--retries', '2', '--extractor-retries', '1', '--socket-timeout', '20'];
+    if (proxy) args.push('--proxy', proxy);
     if (this.config.ffmpegPath) args.push('--ffmpeg-location', this.config.ffmpegPath);
     if (this.config.useNodeJsRuntime && (await this.supportsJsRuntimes())) args.push('--js-runtimes', `node:${process.execPath}`);
     return [...args, ...this.config.extraArgs];
@@ -178,12 +215,33 @@ export class YtDlpAdapter implements IVideoInfoProvider, IAudioDownloader {
     return this.jsRuntimeSupported;
   }
 
-  private async run(args: string[], timeoutMs: number): Promise<{ stdout: string; stderr: string }> {
-    const fullArgs = [...(await this.baseArgs()), ...args];
-    const started = Date.now();
-    this.logger.debug({ args: fullArgs }, 'yt-dlp start');
-    const result = await runCommand(this.config.bin, fullArgs, { timeoutMs });
-    this.logger.debug({ ms: Date.now() - started }, 'yt-dlp done');
-    return result;
+  private async run(args: string[], timeoutMs: number, options: { progress?: boolean; onOutput?: (text: string) => void } = {}): Promise<{ stdout: string; stderr: string }> {
+    const exec = async (proxy?: string | null): Promise<{ stdout: string; stderr: string }> => {
+      const fullArgs = [...(await this.baseArgs(options.progress, proxy === undefined ? this.config.proxy ?? this.detectedProxy : proxy)), ...args];
+      const started = Date.now();
+      this.logger.debug({ args: fullArgs }, 'yt-dlp start');
+      const result = await runCommand(this.config.bin, fullArgs, { timeoutMs, ...(options.onOutput ? { onOutput: options.onOutput } : {}) });
+      this.logger.debug({ ms: Date.now() - started }, 'yt-dlp done');
+      return result;
+    };
+    try {
+      return await exec();
+    } catch (error) {
+      // Сайт недоступен напрямую (например, YouTube только через VPN): пробуем прокси VPN-программы
+      if (!(error instanceof CommandError) || !NETWORK_FAILURE.test(error.stderr) || this.config.proxy || this.config.autoProxy === false) throw error;
+      const proxies = (await detectLocalProxies(this.config.proxyCandidates)).filter((p) => p !== this.detectedProxy);
+      for (const proxy of proxies) {
+        try {
+          const result = await exec(proxy);
+          this.detectedProxy = proxy;
+          this.logger.info({ proxy }, 'yt-dlp works through a local VPN proxy');
+          return result;
+        } catch (retryError) {
+          this.logger.warn({ proxy }, 'local proxy did not help');
+          if (!(retryError instanceof CommandError) || !NETWORK_FAILURE.test(retryError.stderr)) throw retryError;
+        }
+      }
+      throw error;
+    }
   }
 }

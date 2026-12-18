@@ -2,7 +2,7 @@ import type { VideoNote } from '@domain/entities/VideoNote';
 import type { INoteRepository } from '@domain/ports/INoteRepository';
 import type { ISettingsRepository } from '@domain/ports/ISettingsRepository';
 import { SummaryProvider, TranscriptionProvider } from '@domain/valueObjects/Providers';
-import { DEFAULT_SETTINGS, normalizeApiKey, type UserSettings } from '@domain/valueObjects/UserSettings';
+import { DEFAULT_SETTINGS, normalizeApiKey, MAIN_ACTIONS, POPUP_TABS, type PopupTab, type UserSettings } from '@domain/valueObjects/UserSettings';
 import { isVideoType } from '@domain/valueObjects/VideoType';
 import { buildConfig } from '../config';
 import { noteKey, STORAGE_KEYS } from '../messaging/messages';
@@ -49,6 +49,24 @@ function pickEnum<T extends string>(value: unknown, allowed: readonly T[], fallb
   return typeof value === 'string' && (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
 }
 
+function popupTabs(value: unknown): PopupTab[] {
+  if (!Array.isArray(value)) return [...DEFAULT_SETTINGS.popupTabs];
+  const tabs = POPUP_TABS.filter((t) => value.includes(t));
+  return tabs.length > 0 ? tabs : [...DEFAULT_SETTINGS.popupTabs];
+}
+
+/** { провайдер: строка } только для известных провайдеров, без пустых значений. */
+function stringRecord(value: unknown, isKey: boolean): Partial<Record<SummaryProvider, string>> {
+  if (typeof value !== 'object' || value === null) return {};
+  const out: Partial<Record<SummaryProvider, string>> = {};
+  for (const p of Object.values(SummaryProvider)) {
+    const v = (value as Record<string, unknown>)[p];
+    const clean = typeof v === 'string' ? (isKey ? normalizeApiKey(v) : v.trim() || null) : null;
+    if (clean) out[p] = clean;
+  }
+  return out;
+}
+
 export function sanitizeSettings(raw: unknown, defaultBackendUrl: string = buildConfig.defaultBackendUrl): UserSettings {
   const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
   return {
@@ -56,6 +74,10 @@ export function sanitizeSettings(raw: unknown, defaultBackendUrl: string = build
     summaryProvider: pickEnum(r['summaryProvider'], Object.values(SummaryProvider), DEFAULT_SETTINGS.summaryProvider),
     openaiApiKey: normalizeApiKey(typeof r['openaiApiKey'] === 'string' ? r['openaiApiKey'] : null),
     groqApiKey: normalizeApiKey(typeof r['groqApiKey'] === 'string' ? r['groqApiKey'] : null),
+    extraApiKeys: stringRecord(r['extraApiKeys'], true),
+    summaryModels: stringRecord(r['summaryModels'], false),
+    popupTabs: popupTabs(r['popupTabs']),
+    mainActions: pickEnum(r['mainActions'], MAIN_ACTIONS, DEFAULT_SETTINGS.mainActions),
     defaultLanguage: typeof r['defaultLanguage'] === 'string' ? r['defaultLanguage'] : DEFAULT_SETTINGS.defaultLanguage,
     defaultVideoType: isVideoType(r['defaultVideoType']) ? r['defaultVideoType'] : DEFAULT_SETTINGS.defaultVideoType,
     backendUrl: typeof r['backendUrl'] === 'string' && r['backendUrl'] ? r['backendUrl'] : defaultBackendUrl,

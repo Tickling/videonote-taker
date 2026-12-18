@@ -18,6 +18,8 @@ import { SpeechToTextFactory } from './infrastructure/providers/SpeechToTextFact
 import { InMemoryJobQueue } from './infrastructure/queue/InMemoryJobQueue.js';
 import { healthRoutes } from './routes/health.js';
 import { transcribeRoutes } from './routes/transcribe.js';
+import { podcastRoutes } from './routes/podcast.js';
+import { PodcastService } from './application/PodcastService.js';
 
 function toOriginMatcher(pattern: string): string | RegExp {
   if (!pattern.includes('*')) return pattern;
@@ -77,7 +79,7 @@ export async function buildApp(env: Env): Promise<FastifyInstance> {
   await repository.deleteOlderThan(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000));
 
   const ytDlp = new YtDlpAdapter(
-    { bin: env.YTDLP_PATH, ffmpegPath: env.FFMPEG_PATH !== 'ffmpeg' ? env.FFMPEG_PATH : undefined, extraArgs: env.YTDLP_EXTRA_ARGS, proxy: env.YTDLP_PROXY, useNodeJsRuntime: env.YTDLP_USE_NODE_JS_RUNTIME },
+    { bin: env.YTDLP_PATH, ffmpegPath: env.FFMPEG_PATH !== 'ffmpeg' ? env.FFMPEG_PATH : undefined, extraArgs: env.YTDLP_EXTRA_ARGS, proxy: env.YTDLP_PROXY, useNodeJsRuntime: env.YTDLP_USE_NODE_JS_RUNTIME, autoProxy: env.YTDLP_AUTO_PROXY },
     logger.child({ component: 'yt-dlp' }),
   );
   const ffmpeg = new FfmpegAudio(env.FFMPEG_PATH);
@@ -101,7 +103,11 @@ export async function buildApp(env: Env): Promise<FastifyInstance> {
   await app.register(healthRoutes({ ytDlp: () => ytDlp.version(), ffmpeg: () => ffmpeg.available(), localWhisper: localWhisper !== null }));
   await app.register(transcribeRoutes({ queue, allowedPlatforms: env.ALLOWED_PLATFORMS, jobsPerHour: env.JOBS_PER_HOUR_PER_IP, transcribeChunk: new TranscribeChunkUseCase(speech, workDirs, logger.child({ component: 'chunk' })) }));
 
+  const podcasts = new PodcastService({ info: ytDlp, downloader: ytDlp, workDirs, logger: logger.child({ component: 'podcast' }) }, { maxConcurrent: env.MAX_CONCURRENT_JOBS, ttlMs: 60 * 60 * 1000 });
+  await app.register(podcastRoutes({ podcasts, allowedPlatforms: env.ALLOWED_PLATFORMS, jobsPerHour: env.JOBS_PER_HOUR_PER_IP }));
+
   app.addHook('onClose', async () => {
+    await podcasts.stop();
     queue.stop();
     close();
   });

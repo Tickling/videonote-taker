@@ -1,12 +1,17 @@
-import { BookOpen, Brain, Eye, EyeOff, FileText, Globe, Loader2, Save, Server } from 'lucide-react';
+import { ArrowLeft, BookOpen, Brain, Eye, EyeOff, FileText, Globe, Loader2, Save, Server } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { SettingsFieldError } from '@application/useCases/SaveSettingsUseCase';
 import type { BackendHealth } from '@domain/ports/IBackendClient';
 import { SummaryProvider, TranscriptionProvider } from '@domain/valueObjects/Providers';
-import type { UserSettings } from '@domain/valueObjects/UserSettings';
+import { LLM_CATALOG, providerInfo, providerLabel } from '@domain/valueObjects/LlmCatalog';
+import { POPUP_TABS, selectedModel, summaryApiKey, type MainActions, type PopupTab, type UserSettings } from '@domain/valueObjects/UserSettings';
 import { buildConfig } from '@infrastructure/config';
 import { openGuide } from '../shared/actions';
-import { Button, cx, LanguageSelect, Logo, VideoTypeSelector } from '../shared/components';
+import { Button, cx, FreeBadge, LanguageSelect, Logo, VideoTypeSelector } from '../shared/components';
+import { KeyHowTo, ModelPicker, ProviderOption } from './ModelSettings';
+import { HowToUse } from './HowToUse';
+import { ProSection } from './ProSection';
+import { goBackFromSettings } from '@infrastructure/adapters/returnTab';
 import { useContainer, useSettings } from '../shared/hooks';
 
 function Section({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
@@ -75,6 +80,20 @@ function GuideLink({ onClick, children }: { onClick: () => void; children: React
   );
 }
 
+const MAIN_ACTION_OPTIONS: Array<{ id: MainActions; title: string; hint: string }> = [
+  { id: 'summary', title: '✨ Создать конспект', hint: 'по умолчанию' },
+  { id: 'podcast', title: '🎧 Создать подкаст', hint: 'только аудио: без нейросети, для любого типа видео' },
+  { id: 'both', title: '✨ + 🎧 Обе кнопки', hint: 'конспект и подкаст рядом' },
+];
+
+const POPUP_TAB_OPTIONS: Array<{ id: PopupTab; title: string; hint: string }> = [
+  { id: 'brief', title: '💡 Кратко', hint: 'три главные мысли — прямо в окне' },
+  { id: 'summary', title: '📝 Конспект', hint: 'кнопка внизу — открывается внутри окна' },
+  { id: 'transcript', title: '📜 Транскрипт', hint: 'кнопка внизу — весь текст видео' },
+  { id: 'screenshots', title: '📸 Скриншоты', hint: 'кнопка внизу — кадры с таймкодами' },
+];
+
+
 export function SettingsScreen() {
   const { settings, loaded } = useSettings();
   const { saveSettings } = useContainer();
@@ -122,8 +141,24 @@ export function SettingsScreen() {
     setHealth(probe ?? 'down');
   };
 
-  const groqSelected = draft.summaryProvider === SummaryProvider.GROQ;
-  const summaryKey = groqSelected ? draft.groqApiKey ?? '' : draft.openaiApiKey ?? '';
+  const summaryInfo = providerInfo(draft.summaryProvider);
+  const summaryKeyValue =
+    draft.summaryProvider === SummaryProvider.GROQ
+      ? draft.groqApiKey ?? ''
+      : draft.summaryProvider === SummaryProvider.OPENAI_GPT4O
+        ? draft.openaiApiKey ?? ''
+        : draft.extraApiKeys[draft.summaryProvider] ?? '';
+  const setSummaryKey = (value: string): void => {
+    if (draft.summaryProvider === SummaryProvider.GROQ) set('groqApiKey', value);
+    else if (draft.summaryProvider === SummaryProvider.OPENAI_GPT4O) set('openaiApiKey', value);
+    else set('extraApiKeys', { ...draft.extraApiKeys, [draft.summaryProvider]: value });
+  };
+  const summaryKeyError =
+    draft.summaryProvider === SummaryProvider.GROQ
+      ? fieldError('groqApiKey')
+      : draft.summaryProvider === SummaryProvider.OPENAI_GPT4O
+        ? fieldError('openaiApiKey')
+        : fieldError('extraApiKey');
 
   return (
     <div className="min-h-screen bg-slate-50 pb-28">
@@ -135,6 +170,10 @@ export function SettingsScreen() {
             <p className="text-sm text-slate-500">Бесплатно по умолчанию, мощно по желанию. Ключи хранятся только в этом браузере.</p>
           </div>
         </header>
+
+        <HowToUse />
+
+        <ProSection />
 
         <Section icon={<span>📝</span>} title="Транскрибация">
           <Current free={draft.transcriptionProvider !== TranscriptionProvider.OPENAI_WHISPER}>
@@ -175,24 +214,35 @@ export function SettingsScreen() {
           </div>
         </Section>
 
-        <Section icon={<Brain size={18} className="text-orange-500" />} title="Саммаризация">
-          <Current free={groqSelected}>{groqSelected ? 'Groq (бесплатно)' : 'OpenAI GPT-4o (платно)'}</Current>
+        <Section icon={<Brain size={18} className="text-orange-500" />} title="Нейросеть для конспекта">
+          <Current free={summaryInfo.free}>{providerLabel(draft.summaryProvider, selectedModel(draft) ?? undefined)}</Current>
+          <p className="text-xs text-slate-500">
+            Отмеченные <FreeBadge /> работают бессрочно и без карты, нужен только бесплатный ключ (инструкция появится под выбранным).
+            У каждого провайдера указано, сколько он бесплатен и когда обновляется лимит. Можно добавить несколько бесплатных ключей:
+            если у одного кончится лимит, конспект продолжит следующий — с места остановки.
+          </p>
           <div className="space-y-2">
-            <Radio checked={groqSelected} onChange={() => set('summaryProvider', SummaryProvider.GROQ)} title="Groq (бесплатно)" hint="Модель выбирается автоматически (GPT-OSS 120B и др.) · бесплатный лимит" />
-            <Radio checked={!groqSelected} onChange={() => set('summaryProvider', SummaryProvider.OPENAI_GPT4O)} title="OpenAI GPT-4o (платно)" hint="Качественнее на сложных темах · ≈ 10 ₽ за час видео" />
+            {LLM_CATALOG.map((info) => (
+              <ProviderOption key={info.id} info={info} checked={draft.summaryProvider === info.id} hasKey={summaryApiKey(draft, info.id) !== null} onChange={() => set('summaryProvider', info.id)} />
+            ))}
           </div>
-          <KeyInput
-            label={groqSelected ? 'API-ключ Groq' : 'API-ключ OpenAI'}
-            value={summaryKey}
-            onChange={(v) => set(groqSelected ? 'groqApiKey' : 'openaiApiKey', v)}
-            placeholder={groqSelected ? 'gsk_...' : 'sk-...'}
-            {...(fieldError(groqSelected ? 'groqApiKey' : 'openaiApiKey') ? { error: fieldError(groqSelected ? 'groqApiKey' : 'openaiApiKey') } : {})}
+
+          <ModelPicker
+            info={summaryInfo}
+            value={draft.summaryModels[draft.summaryProvider] ?? ''}
+            onChange={(model) => set('summaryModels', { ...draft.summaryModels, [draft.summaryProvider]: model })}
           />
-          {!groqSelected && <p className="text-xs text-slate-500">Если ключ OpenAI не подойдёт, конспект будет создан через Groq (если его ключ указан).</p>}
-          <div className="flex flex-col gap-1">
-            <GuideLink onClick={() => openGuide('groq')}>Как получить ключ Groq?</GuideLink>
-            <GuideLink onClick={() => openGuide('openai')}>Как получить ключ OpenAI?</GuideLink>
-          </div>
+
+          <KeyInput
+            label={`API-ключ ${summaryInfo.name}${summaryInfo.free ? ' (бесплатный)' : ''}`}
+            value={summaryKeyValue}
+            onChange={setSummaryKey}
+            placeholder={summaryInfo.keyPlaceholder}
+            {...(summaryKeyError ? { error: summaryKeyError } : {})}
+          />
+          <KeyHowTo info={summaryInfo} />
+          {draft.summaryProvider === SummaryProvider.GROQ && <GuideLink onClick={() => openGuide('groq')}>Подробная инструкция для Groq</GuideLink>}
+          {draft.summaryProvider === SummaryProvider.OPENAI_GPT4O && <GuideLink onClick={() => openGuide('openai')}>Подробная инструкция для OpenAI</GuideLink>}
         </Section>
 
         <Section icon={<Globe size={18} className="text-orange-500" />} title="Общие">
@@ -200,6 +250,52 @@ export function SettingsScreen() {
             <span className="mb-1 block text-sm font-medium text-slate-700">Язык конспекта по умолчанию</span>
             <LanguageSelect value={draft.defaultLanguage} onChange={(v) => set('defaultLanguage', v)} className="w-full" />
           </label>
+          <div data-testid="popup-tabs">
+            <span className="mb-1 block text-sm font-medium text-slate-700">Что показывать внизу окна расширения</span>
+            <span className="mb-1.5 block text-xs text-slate-500">Полный конспект всегда есть в Word/Markdown и на боковой панели YouTube.</span>
+            <div className="grid grid-cols-2 gap-1.5">
+              {POPUP_TAB_OPTIONS.map((o) => {
+                const checked = draft.popupTabs.includes(o.id);
+                return (
+                  <label key={o.id} className={cx('flex cursor-pointer gap-2 rounded-lg border p-2 text-sm', checked ? 'border-orange-400 bg-orange-50/60' : 'border-slate-200 hover:bg-slate-50')}>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      className="mt-0.5 accent-orange-500"
+                      onChange={() => {
+                        const next = checked ? draft.popupTabs.filter((t) => t !== o.id) : POPUP_TABS.filter((t) => t === o.id || draft.popupTabs.includes(t));
+                        if (next.length > 0) set('popupTabs', next);
+                      }}
+                    />
+                    <span>
+                      <span className="block font-medium text-slate-800">{o.title}</span>
+                      <span className="block text-xs text-slate-500">{o.hint}</span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+          <div>
+            <span className="mb-1 block text-sm font-medium text-slate-700">Главные кнопки в окне расширения</span>
+            <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" data-testid="main-actions">
+              {MAIN_ACTION_OPTIONS.map((o) => (
+                <label
+                  key={o.id}
+                  className={cx('flex cursor-pointer gap-2 rounded-lg border p-2 text-sm', draft.mainActions === o.id ? 'border-orange-400 bg-orange-50/60' : 'border-slate-200 hover:bg-slate-50')}
+                >
+                  <input type="radio" name="main-actions" checked={draft.mainActions === o.id} onChange={() => set('mainActions', o.id)} className="mt-0.5 accent-orange-500" />
+                  <span>
+                    <span className="block font-medium text-slate-800">{o.title}</span>
+                    <span className="block text-xs text-slate-500">{o.hint}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            <span className="mt-1.5 block text-xs text-slate-500">
+              🎧 Подкаст — вся аудиодорожка видео одним MP3-файлом в «Загрузки». Быстро — через сервер VideoNote; без сервера можно записать звук вкладки в реальном времени.
+            </span>
+          </div>
           <div>
             <span className="mb-1 block text-sm font-medium text-slate-700">Тип видео по умолчанию</span>
             <VideoTypeSelector value={draft.defaultVideoType} onChange={(v) => set('defaultVideoType', v)} />
@@ -236,17 +332,29 @@ export function SettingsScreen() {
           <Button variant="primary" onClick={() => void save()} disabled={saving}>
             {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} {saving ? 'Проверяем ключи…' : 'Сохранить'}
           </Button>
+          {saved && (
+            <Button onClick={() => void goBackFromSettings(true)}>
+              <ArrowLeft size={16} /> Вернуться к видео
+            </Button>
+          )}
           <Button
+            title="Не сохранять изменения и вернуться на вкладку, с которой открыли настройки"
             onClick={() => {
               setDraft(settings);
               setErrors([]);
               setWarnings([]);
+              void goBackFromSettings(false);
             }}
           >
             Отмена
           </Button>
           <div className="flex-1 text-sm">
-            {saved && <span className="font-medium text-emerald-700">Настройки сохранены ✅</span>}
+            {saved && (
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="font-medium text-emerald-700">Настройки сохранены ✅</span>
+                <span className="text-xs text-slate-500">Эту вкладку можно закрыть — расширение открывается значком на панели.</span>
+              </span>
+            )}
             {errors.length > 0 && <span className="text-red-600">Исправьте ошибки выше</span>}
             {warnings.map((w) => (
               <span key={w} className="block text-amber-700">

@@ -22,6 +22,10 @@ if (id.startsWith('private')) {
   console.error(`ERROR: [youtube] ${id}: Private video. Sign in if you've been granted access to this video`);
   process.exit(1);
 }
+if (id.startsWith('needproxy') && !args.includes('--proxy')) {
+  console.error(`ERROR: [youtube] ${id}: Unable to download API page: ('Connection aborted.', ConnectionResetError(10054, 'reset', None, 10054, None))`);
+  process.exit(1);
+}
 if (id.startsWith('netfail')) {
   console.error(`ERROR: [youtube] ${id}: Unable to download API page: ('Connection aborted.', ConnectionResetError(10054, 'Удаленный хост принудительно разорвал существующее подключение', None, 10054, None))`);
   process.exit(1);
@@ -52,6 +56,7 @@ if (args.includes('--write-auto-subs') || args.includes('--write-subs')) {
 }
 if (args.includes('-x')) {
   const template = arg('-o');
+  if (args.includes('--newline')) for (const p of [10.5, 55, 100]) console.log(`[download]  ${p}% of 3.20MiB at 1.00MiB/s ETA 00:01`);
   copyFileSync(process.env.FAKE_AUDIO_FILE, template.replace('%(ext)s', 'mp3'));
   process.exit(0);
 }

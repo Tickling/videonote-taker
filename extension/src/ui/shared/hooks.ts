@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { VideoNote } from '@domain/entities/VideoNote';
 import { DEFAULT_SETTINGS, type UserSettings } from '@domain/valueObjects/UserSettings';
+import type { ProStatus } from '@domain/valueObjects/License';
+import { getProStatus, LICENSE_STORAGE_KEY } from '@infrastructure/license/licenseStore';
 import { createUiContainer, type UiContainer } from '@infrastructure/container';
 import {
+  podcastKey,
+  type PodcastState,
   noteKey,
   realtimeKey,
   STORAGE_KEYS,
@@ -109,4 +113,44 @@ export function useNotesList(): { notes: VideoNote[]; reload: () => void } {
   useEffect(reload, [reload]);
   useStorageListener(useCallback((k) => k.startsWith(STORAGE_KEYS.notePrefix), []), reload);
   return useMemo(() => ({ notes: list, reload }), [list, reload]);
+}
+
+/** Состояние подкаста по заметке (ключ podcast:<noteId>). */
+export function usePodcast(noteId: string | null): PodcastState | null {
+  const [state, setState] = useState<PodcastState | null>(null);
+  const key = noteId ? podcastKey(noteId) : '';
+  const load = useCallback(() => {
+    if (!key) {
+      setState(null);
+      return;
+    }
+    void chrome.storage.local.get(key).then((data) => {
+      const value = data[key] as PodcastState | undefined;
+      if (value?.status === 'running' && Date.now() - value.updatedAt > STALE_TASK_MS) {
+        setState({ ...value, status: 'failed', error: { code: 'INTERRUPTED', message: 'Подкаст был прерван. Нажмите «Повторить».' } });
+      } else setState(value ?? null);
+    });
+  }, [key]);
+  useEffect(load, [load]);
+  useStorageListener(useCallback((k) => k === key, [key]), load);
+  return state;
+}
+
+/** Статус Pro; null — ещё проверяется. Обновляется сразу после ввода ключа в настройках. */
+export function useProStatus(): ProStatus | null {
+  const [status, setStatus] = useState<ProStatus | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const load = (): void => void getProStatus().then((s) => alive && setStatus(s));
+    load();
+    const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string): void => {
+      if (area === 'sync' && LICENSE_STORAGE_KEY in changes) load();
+    };
+    chrome.storage.onChanged.addListener(listener);
+    return () => {
+      alive = false;
+      chrome.storage.onChanged.removeListener(listener);
+    };
+  }, []);
+  return status;
 }

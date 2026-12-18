@@ -1,4 +1,4 @@
-import type { Credentials, Job, ProgressReporter, Segment, SummaryResult, Transcript, VideoInfo, VideoTypeId } from './types.js';
+import type { Credentials, Job, ProgressReporter, Segment, SummaryResult, Transcript, VideoInfo, VideoTypeChoice } from './types.js';
 
 export interface ILogger {
   debug(obj: object, msg?: string): void;
@@ -32,7 +32,7 @@ export interface ISpeechToTextFactory {
 }
 
 export interface ISummarizer {
-  summarize(transcript: Transcript, videoType: VideoTypeId, language: string, title: string | undefined, onProgress?: ProgressReporter): Promise<SummaryResult>;
+  summarize(transcript: Transcript, videoType: VideoTypeChoice, language: string, title: string | undefined, onProgress?: ProgressReporter): Promise<SummaryResult>;
 }
 
 export interface ISummarizerFactory {

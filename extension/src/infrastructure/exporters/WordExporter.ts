@@ -13,7 +13,7 @@ import {
 import type { VideoNote } from '@domain/entities/VideoNote';
 import type { IDocumentExporter } from '@domain/ports/IDocumentExporter';
 import { Timestamp } from '@domain/valueObjects/Timestamp';
-import { PLATFORM_LABELS, SUMMARY_PROVIDER_LABELS, TRANSCRIPT_SOURCE_LABELS, VIDEO_TYPE_LABELS } from './labels';
+import { PLATFORM_LABELS, summaryProviderText, TRANSCRIPT_SOURCE_LABELS, videoTypeText } from './labels';
 import { summarySections, type SummarySection } from './summaryView';
 
 const MAX_IMAGE_WIDTH = 600; // px в документе
@@ -70,6 +70,7 @@ export function markdownToParagraphs(markdown: string, note: VideoNote): Paragra
       paragraphs.push(
         new Paragraph({
           heading: level <= 2 ? HeadingLevel.HEADING_3 : HeadingLevel.HEADING_4,
+          spacing: { before: 200, after: 80 },
           children: inlineRuns(heading[2] ?? '', note),
         }),
       );
@@ -102,7 +103,8 @@ export function markdownToParagraphs(markdown: string, note: VideoNote): Paragra
       );
       continue;
     }
-    paragraphs.push(new Paragraph({ children: inlineRuns(line.trim(), note) }));
+    // Отступ после абзаца — иначе абзацы в Word слипаются в сплошной текст
+    paragraphs.push(new Paragraph({ spacing: { after: 160 }, children: inlineRuns(line.trim(), note) }));
   }
   return paragraphs;
 }
@@ -125,7 +127,7 @@ export class WordExporter implements IDocumentExporter {
     const at = (seconds: number): ExternalHyperlink => timeLink(note, Timestamp.of(seconds));
     switch (section.kind) {
       case 'text':
-        return [new Paragraph({ children: inlineRuns(section.text, note) })];
+        return markdownToParagraphs(section.text, note);
       case 'markdown':
         return markdownToParagraphs(section.text, note);
       case 'list':
@@ -153,15 +155,14 @@ export class WordExporter implements IDocumentExporter {
     const h = (text: string): Paragraph => new Paragraph({ heading: HeadingLevel.HEADING_2, spacing: { before: 300 }, children: [new TextRun(text)] });
 
     children.push(new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun(note.title)] }));
-    const type = VIDEO_TYPE_LABELS[note.videoType];
     const meta: Array<[string, ParagraphChild]> = [
       ['Видео: ', new ExternalHyperlink({ link: note.videoUrl.getCanonicalUrl(), children: [new TextRun({ text: note.videoUrl.getCanonicalUrl(), style: 'Hyperlink' })] })],
       ['Платформа: ', new TextRun(PLATFORM_LABELS[note.platform])],
-      ['Тип: ', new TextRun(`${type.emoji} ${type.label}`)],
+      ['Тип: ', new TextRun(videoTypeText(note))],
       ['Дата: ', new TextRun(note.updatedAt.toLocaleString('ru-RU'))],
       ['Транскрипт: ', new TextRun(TRANSCRIPT_SOURCE_LABELS[note.transcript.source])],
     ];
-    if (note.summary) meta.push(['Конспект: ', new TextRun(SUMMARY_PROVIDER_LABELS[note.summary.provider])]);
+    if (note.summary) meta.push(['Конспект: ', new TextRun(summaryProviderText(note.summary))]);
     for (const [label, value] of meta) {
       children.push(new Paragraph({ children: [new TextRun({ text: label, bold: true, color: '64748B' }), value] }));
     }

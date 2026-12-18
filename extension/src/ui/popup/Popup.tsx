@@ -1,17 +1,19 @@
-import { ArrowLeft, Link2, Search, Trash2 } from 'lucide-react';
+import { ArrowLeft, Camera, FileText, FolderOpen, Link2, Pencil, ScrollText, Search, Sparkles, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { VideoNote } from '@domain/entities/VideoNote';
 import { VIDEO_PLATFORMS, VideoPlatform } from '@domain/valueObjects/VideoPlatform';
 import { buildConfig } from '@infrastructure/config';
 import { VIDEO_TYPES, type VideoType } from '@domain/valueObjects/VideoType';
 import { VideoUrl } from '@domain/valueObjects/VideoUrl';
+import { hasAnySummaryKey } from '@domain/valueObjects/UserSettings';
 import { PLATFORM_LABELS, VIDEO_TYPE_LABELS } from '@infrastructure/exporters/labels';
 import { sendToBackground, type RealtimeState } from '@infrastructure/messaging/messages';
-import { startCreateNote, startSummary } from '../shared/actions';
-import { Button, cx, GroqOnboarding, Header, Tabs } from '../shared/components';
-import { CreateNoteForm } from '../shared/CreateNoteForm';
-import { useContainer, useNote, useNotesList, useRealtime, useSettings, useTask } from '../shared/hooks';
-import { NoteMeta, NoteView } from '../shared/NoteView';
+import { openProSettings, startCreateNote, startSummary } from '../shared/actions';
+import { Button, cx, GroqOnboarding, Header } from '../shared/components';
+import { CreateNoteForm, PodcastStatus, TaskStatus, transcriptHints } from '../shared/CreateNoteForm';
+import { useContainer, useNote, useNotesList, usePodcast, useProStatus, useRealtime, useSettings, useTask } from '../shared/hooks';
+import { isProActive } from '@domain/valueObjects/License';
+import { BriefPanel, ExportBar, NoteMeta, NoteView, type NoteTab } from '../shared/NoteView';
 
 type Screen = 'new' | 'history';
 
@@ -25,6 +27,49 @@ function errorPayload(error: unknown): { code: string; message: string } {
   return { code: e.code ?? 'UNKNOWN', message: e.message };
 }
 
+const SECTIONS: Array<{ id: Exclude<NoteTab, 'brief'>; label: string; icon: typeof FileText }> = [
+  { id: 'summary', label: 'Конспект', icon: FileText },
+  { id: 'transcript', label: 'Транскрипт', icon: ScrollText },
+  { id: 'screenshots', label: 'Скриншоты', icon: Camera },
+];
+
+/** Источник видео: если окно открыто на видео — компактная плашка вместо поля ссылки. */
+function SourceRow({ url, videoUrl, invalid, fromTab, title, onChange }: { url: string; videoUrl: VideoUrl | null; invalid: string | null; fromTab: boolean; title?: string; onChange: (url: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  if (fromTab && videoUrl && !editing) {
+    return (
+      <div className="flex items-center gap-2 text-xs" data-testid="source-row">
+        <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">✓ {PLATFORM_LABELS[videoUrl.getPlatform()]}</span>
+        <span className="min-w-0 flex-1 truncate text-slate-500" title={url}>
+          {title ?? url}
+        </span>
+        <button type="button" onClick={() => setEditing(true)} title="Другая ссылка" className="shrink-0 rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+          <Pencil size={12} />
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-1">
+    <label className="relative block">
+      <Link2 size={14} className="absolute left-2.5 top-2 text-slate-400" />
+      <input
+        value={url}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={buildConfig.youtubeOnly ? 'Ссылка на видео YouTube' : 'Ссылка на YouTube, Rutube или VK Видео'}
+        className="w-full rounded-lg border border-slate-200 py-1.5 pl-8 pr-24 text-xs focus:border-orange-400 focus:outline-none"
+      />
+      {url && (
+        <span className={cx('absolute right-2 top-1.5 rounded-full px-2 py-0.5 text-[10px] font-medium', videoUrl ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600')}>
+          {videoUrl ? `✓ ${PLATFORM_LABELS[videoUrl.getPlatform()]}` : invalid}
+        </span>
+      )}
+    </label>
+    {title && videoUrl && <p className="truncate px-1 text-xs font-medium text-slate-700" title={title}>{title}</p>}
+    </div>
+  );
+}
+
 function NewNoteScreen() {
   const { settings, loaded } = useSettings();
   const [url, setUrl] = useState('');
@@ -33,6 +78,7 @@ function NewNoteScreen() {
   const [videoType, setVideoType] = useState<VideoType | null>(null);
   const [language, setLanguage] = useState<string | null>(null);
   const [startError, setStartError] = useState<{ code: string; message: string } | null>(null);
+  const [section, setSection] = useState<NoteTab | null>(null);
 
   // Ссылка из активной вкладки, если это видео
   useEffect(() => {
@@ -51,6 +97,7 @@ function NewNoteScreen() {
   const noteId = videoUrl?.getKey() ?? null;
   const { note } = useNote(noteId);
   const task = useTask(noteId);
+  const podcast = usePodcast(noteId);
   const realtimeState: RealtimeState | null = useRealtime(activeTabId);
   const isActiveTabVideo = activeTabId !== null && videoUrl !== null;
 
@@ -62,38 +109,80 @@ function NewNoteScreen() {
     setStartError(null);
     startCreateNote({ url: videoUrl.value, language: lang, videoType: vt, ...(title ? { title } : {}) }).catch((e: unknown) => setStartError(errorPayload(e)));
   };
+  const proStatus = useProStatus();
+  const proLocked = proStatus !== null && !isProActive(proStatus);
+  const createPodcast = (): void => {
+    if (!videoUrl) return;
+    setStartError(null);
+    sendToBackground({ type: 'create-podcast', url: videoUrl.value, ...(title ? { title } : {}), ...(isActiveTabVideo && activeTabId !== null ? { tabId: activeTabId } : {}) }).catch(
+      (e: unknown) => setStartError(errorPayload(e)),
+    );
+  };
+  const recordPodcast = (): void => {
+    if (!videoUrl || activeTabId === null) return;
+    setStartError(null);
+    sendToBackground({ type: 'podcast-record-start', tabId: activeTabId, url: videoUrl.value, ...(title ? { title } : {}) }).catch((e: unknown) => setStartError(errorPayload(e)));
+  };
+  const regenerate = (type: VideoType): void => {
+    if (!note) return;
+    setStartError(null);
+    setVideoType(type);
+    startSummary({ noteId: note.id, videoType: type, language: lang }).catch((e: unknown) => setStartError(errorPayload(e)));
+  };
 
   if (!loaded) return null;
+  const hasContent = note !== null && (note.transcript.segments.length > 0 || note.summary !== undefined || note.screenshots.length > 0);
+
+  // Раздел заметки открыт внутри окна — со стрелкой назад
+  if (section && note && hasContent) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col" data-testid="note-section">
+        <div className="flex items-center gap-1 border-b border-slate-100 px-2 py-1.5">
+          <Button size="sm" variant="ghost" onClick={() => setSection(null)}>
+            <ArrowLeft size={14} /> Назад
+          </Button>
+          <p className="min-w-0 flex-1 truncate text-xs font-medium text-slate-600" title={note.title}>
+            {note.title}
+          </p>
+        </div>
+        <NoteView
+          note={note}
+          only={['summary', 'transcript', 'screenshots']}
+          tab={section}
+          onTabChange={setSection}
+          summaryBusy={task?.status === 'running'}
+          onGenerateSummary={regenerate}
+        />
+      </div>
+    );
+  }
+
+  const sections = SECTIONS.filter((s) => settings.popupTabs.includes(s.id));
+  const counts: Partial<Record<NoteTab, number>> = note ? { transcript: note.transcript.segments.length, screenshots: note.screenshots.length } : {};
+  const showBrief = settings.popupTabs.includes('brief') && note?.summary !== undefined;
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="space-y-3 p-4">
-        {!settings.groqApiKey && !settings.openaiApiKey && <GroqOnboarding />}
-        <div>
-          <label className="relative block">
-            <Link2 size={16} className="absolute left-3 top-2.5 text-slate-400" />
-            <input
-              value={url}
-              onChange={(e) => {
-                setUrl(e.target.value);
-                setTitle(undefined);
-                setActiveTabId(null);
-              }}
-              placeholder={buildConfig.youtubeOnly ? 'Ссылка на видео YouTube' : 'Ссылка на YouTube, Rutube или VK Видео'}
-              className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-24 text-sm focus:border-orange-400 focus:outline-none"
-            />
-            {url && (
-              <span
-                className={cx(
-                  'absolute right-2 top-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium',
-                  videoUrl ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600',
-                )}
-              >
-                {videoUrl ? `✓ ${PLATFORM_LABELS[videoUrl.getPlatform()]}` : parsedUrl ? 'пока только YouTube' : 'не поддерживается'}
-              </span>
-            )}
-          </label>
-        </div>
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+        {!hasAnySummaryKey(settings) && <GroqOnboarding />}
+        <SourceRow
+          url={url}
+          videoUrl={videoUrl}
+          invalid={parsedUrl ? 'пока только YouTube' : 'не поддерживается'}
+          fromTab={isActiveTabVideo}
+          {...((note?.title ?? title) ? { title: note?.title ?? title } : {})}
+          onChange={(value) => {
+            setUrl(value);
+            setTitle(undefined);
+            setActiveTabId(null);
+          }}
+        />
         <CreateNoteForm
+          {...transcriptHints(note)}
+          compact
+          statusOutside
+          mainActions={settings.mainActions}
+          podcast={{ state: podcast, onCreate: proLocked ? openProSettings : createPodcast, locked: proLocked }}
           videoType={vt}
           onVideoTypeChange={setVideoType}
           language={lang}
@@ -118,25 +207,47 @@ function NewNoteScreen() {
             },
           }}
         />
-      </div>
-      {note && (note.transcript.segments.length > 0 || note.summary || note.screenshots.length > 0) && (
-        <div className="flex min-h-0 flex-1 flex-col border-t border-slate-100">
-          <div className="px-4 pt-3">
-            <p className="truncate text-sm font-semibold text-slate-900" title={note.title}>
-              {note.title}
-            </p>
+        {showBrief && note && (
+          <div className="-mx-4 border-t border-slate-100">
+            <BriefPanel note={note} />
           </div>
-          <NoteView
-            note={note}
-            summaryBusy={task?.status === 'running'}
-            onGenerateSummary={(type) => {
-              setStartError(null);
-              setVideoType(type);
-              startSummary({ noteId: note.id, videoType: type, language: lang }).catch((e: unknown) => setStartError(errorPayload(e)));
-            }}
-          />
+        )}
+      </div>
+      {/* Нижняя панель: процесс — на виду, разделы заметки и выгрузка */}
+      <div className="shrink-0 border-t border-slate-200 bg-white">
+        <div className="max-h-48 overflow-y-auto bg-orange-50/50 px-4 py-2.5 empty:hidden">
+          <TaskStatus task={task} startError={startError} onRetry={create} />
+          {podcast && (
+            <div className={cx(task && (task.status === 'running' || task.error || task.warning || task.notice) ? 'mt-2' : '')}>
+              <PodcastStatus
+                state={podcast}
+                onRetry={podcast.method === 'recording' ? recordPodcast : createPodcast}
+                {...(isActiveTabVideo ? { onRecord: recordPodcast } : {})}
+                onStop={() => {
+                  if (podcast.tabId !== undefined) void sendToBackground({ type: 'podcast-record-stop', tabId: podcast.tabId });
+                }}
+                onDownloadAgain={() => void sendToBackground({ type: 'podcast-download-again', noteId: podcast.noteId })}
+              />
+            </div>
+          )}
         </div>
-      )}
+        {hasContent && note && sections.length > 0 && (
+          <div className={cx('grid gap-1.5 border-t border-slate-100 px-4 py-2', sections.length === 1 ? 'grid-cols-1' : sections.length === 2 ? 'grid-cols-2' : 'grid-cols-3')} data-testid="note-sections">
+            {sections.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setSection(s.id)}
+                className="flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-1 py-1.5 text-xs font-medium text-slate-700 transition hover:border-orange-300 hover:bg-orange-50 hover:text-orange-700"
+              >
+                <s.icon size={13} /> {s.label}
+                {counts[s.id] ? <span className="rounded-full bg-slate-100 px-1 text-[10px] text-slate-500">{counts[s.id]}</span> : null}
+              </button>
+            ))}
+          </div>
+        )}
+        {hasContent && note && <ExportBar note={note} />}
+      </div>
     </div>
   );
 }
@@ -247,19 +358,31 @@ function HistoryScreen() {
 
 export function Popup() {
   const [screen, setScreen] = useState<Screen>('new');
+  const nav: Array<{ id: Screen; label: string; icon: typeof Sparkles }> = [
+    { id: 'new', label: 'Новый конспект', icon: Sparkles },
+    { id: 'history', label: 'История', icon: FolderOpen },
+  ];
   return (
     <div className="flex h-[590px] w-[400px] flex-col overflow-hidden bg-white">
       <Header />
-      <Tabs
-        tabs={[
-          { id: 'new', label: '✨ Новый конспект' },
-          { id: 'history', label: '🗂 История' },
-        ]}
-        value={screen}
-        onChange={setScreen}
-      />
       {screen === 'new' ? <NewNoteScreen /> : <HistoryScreen />}
+      <nav className="grid shrink-0 grid-cols-2 border-t border-slate-200 bg-slate-50" role="tablist" aria-label="Разделы">
+        {nav.map((n) => (
+          <button
+            key={n.id}
+            type="button"
+            role="tab"
+            aria-selected={screen === n.id}
+            onClick={() => setScreen(n.id)}
+            className={cx(
+              'flex items-center justify-center gap-1.5 border-t-2 py-2 text-xs font-medium transition',
+              screen === n.id ? 'border-orange-500 bg-white text-orange-700' : 'border-transparent text-slate-500 hover:text-slate-800',
+            )}
+          >
+            <n.icon size={14} /> {n.label}
+          </button>
+        ))}
+      </nav>
     </div>
   );
 }
-

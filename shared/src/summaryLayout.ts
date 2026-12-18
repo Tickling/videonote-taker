@@ -22,14 +22,14 @@ const characters: SectionBuilder = (s) => (s.characters.length ? { kind: 'charac
 const rating: SectionBuilder = (s) => (s.rating ? { kind: 'rating', title: 'Оценка ИИ', score: s.rating.score, comment: s.rating.comment } : null);
 const reading: SectionBuilder = (s) => (s.furtherReading.length ? { kind: 'reading', title: 'Помощь от ИИ: что почитать по теме', items: s.furtherReading } : null);
 const example: SectionBuilder = (s) => (s.example ? { kind: 'markdown', title: 'Помощь от ИИ: пример', text: s.example } : null);
-// Конспекты, созданные до разделения по типам видео
-const legacy: SectionBuilder = (s) => (s.detailedNotes ? { kind: 'markdown', title: 'Подробный конспект', text: s.detailedNotes } : null);
+// Разбор по темам (у конспектов до разделения по типам видео — подробный конспект)
+const topics: SectionBuilder = (s) => (s.detailedNotes ? { kind: 'markdown', title: 'Подробно по темам', text: s.detailedNotes } : null);
 
 const LAYOUTS: Record<VideoTypeId, SectionBuilder[]> = {
-  interview: [ideas('Основные идеи'), quotes, conclusions, timecodes, legacy],
-  educational: [ideas('Главные мысли и идеи'), resume('О чём видео'), timecodes, reading, example, legacy],
-  entertainment: [resume('Краткая суть'), timecodes, legacy],
-  movie: [ideas('Мысли и идеи'), resume('О чём фильм'), characters, timecodes, rating, legacy],
+  interview: [ideas('Основные идеи'), quotes, conclusions, topics, timecodes],
+  educational: [ideas('Главные мысли и идеи'), resume('О чём видео'), topics, timecodes, reading, example],
+  entertainment: [resume('Краткая суть'), topics, timecodes],
+  movie: [ideas('Мысли и идеи'), resume('О чём фильм'), characters, topics, timecodes, rating],
 };
 
 export function buildSummarySections(summary: RawSummary, videoType: VideoTypeId): SummarySection[] {

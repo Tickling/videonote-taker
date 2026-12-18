@@ -13,4 +13,8 @@ export const buildConfig = {
   youtubeOnly: import.meta.env.VITE_STORE_BUILD === 'true' || import.meta.env.VITE_YOUTUBE_ONLY === 'true',
   /** Запасной путь YouTube через свой сервер (только если у сервера есть доступ к YouTube) */
   youtubeViaServer: import.meta.env.VITE_YOUTUBE_VIA_SERVER === 'true',
+  /** Страница оплаты Pro (Boosty, Prodamus, ЮKassa…); к адресу добавляется ?plan=month|half-year|year|two-years */
+  payUrl: import.meta.env.VITE_PAY_URL || '',
+  /** Как связаться с автором для покупки ключа (Telegram, почта), если страницы оплаты нет */
+  proContact: import.meta.env.VITE_PRO_CONTACT || '',
 } as const;
