@@ -2,7 +2,7 @@ import type { VideoNote } from '@domain/entities/VideoNote';
 import type { INoteRepository } from '@domain/ports/INoteRepository';
 import type { ISettingsRepository } from '@domain/ports/ISettingsRepository';
 import { SummaryProvider, TranscriptionProvider } from '@domain/valueObjects/Providers';
-import { DEFAULT_SETTINGS, normalizeApiKey, type UserSettings } from '@domain/valueObjects/UserSettings';
+import { DEFAULT_SETTINGS, normalizeApiKey, POPUP_TABS, type PopupTab, type UserSettings } from '@domain/valueObjects/UserSettings';
 import { isVideoType } from '@domain/valueObjects/VideoType';
 import { buildConfig } from '../config';
 import { noteKey, STORAGE_KEYS } from '../messaging/messages';
@@ -49,6 +49,12 @@ function pickEnum<T extends string>(value: unknown, allowed: readonly T[], fallb
   return typeof value === 'string' && (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
 }
 
+function popupTabs(value: unknown): PopupTab[] {
+  if (!Array.isArray(value)) return [...DEFAULT_SETTINGS.popupTabs];
+  const tabs = POPUP_TABS.filter((t) => value.includes(t));
+  return tabs.length > 0 ? tabs : [...DEFAULT_SETTINGS.popupTabs];
+}
+
 /** { провайдер: строка } только для известных провайдеров, без пустых значений. */
 function stringRecord(value: unknown, isKey: boolean): Partial<Record<SummaryProvider, string>> {
   if (typeof value !== 'object' || value === null) return {};
@@ -70,6 +76,7 @@ export function sanitizeSettings(raw: unknown, defaultBackendUrl: string = build
     groqApiKey: normalizeApiKey(typeof r['groqApiKey'] === 'string' ? r['groqApiKey'] : null),
     extraApiKeys: stringRecord(r['extraApiKeys'], true),
     summaryModels: stringRecord(r['summaryModels'], false),
+    popupTabs: popupTabs(r['popupTabs']),
     defaultLanguage: typeof r['defaultLanguage'] === 'string' ? r['defaultLanguage'] : DEFAULT_SETTINGS.defaultLanguage,
     defaultVideoType: isVideoType(r['defaultVideoType']) ? r['defaultVideoType'] : DEFAULT_SETTINGS.defaultVideoType,
     backendUrl: typeof r['backendUrl'] === 'string' && r['backendUrl'] ? r['backendUrl'] : defaultBackendUrl,

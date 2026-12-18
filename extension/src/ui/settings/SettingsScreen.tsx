@@ -1,10 +1,10 @@
-import { BookOpen, Brain, Eye, EyeOff, FileText, Globe, Loader2, Save, Server } from 'lucide-react';
+import { ArrowLeft, BookOpen, Brain, Eye, EyeOff, FileText, Globe, Loader2, Save, Server } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { SettingsFieldError } from '@application/useCases/SaveSettingsUseCase';
 import type { BackendHealth } from '@domain/ports/IBackendClient';
 import { SummaryProvider, TranscriptionProvider } from '@domain/valueObjects/Providers';
 import { LLM_CATALOG, providerInfo, providerLabel } from '@domain/valueObjects/LlmCatalog';
-import { selectedModel, summaryApiKey, type UserSettings } from '@domain/valueObjects/UserSettings';
+import { POPUP_TABS, selectedModel, summaryApiKey, type PopupTab, type UserSettings } from '@domain/valueObjects/UserSettings';
 import { buildConfig } from '@infrastructure/config';
 import { openGuide } from '../shared/actions';
 import { Button, cx, FreeBadge, LanguageSelect, Logo, VideoTypeSelector } from '../shared/components';
@@ -75,6 +75,21 @@ function GuideLink({ onClick, children }: { onClick: () => void; children: React
       <BookOpen size={14} /> {children} <FileText size={12} /> PDF →
     </button>
   );
+}
+
+const POPUP_TAB_OPTIONS: Array<{ id: PopupTab; title: string; hint: string }> = [
+  { id: 'brief', title: '💡 Кратко', hint: 'три главные мысли видео' },
+  { id: 'screenshots', title: '📸 Скриншоты', hint: 'кадры с таймкодами' },
+  { id: 'summary', title: '📝 Полный конспект', hint: 'все разделы — нужно листать' },
+  { id: 'transcript', title: '📜 Транскрипт', hint: 'весь текст видео' },
+];
+
+/** Закрыть вкладку настроек: Chrome вернётся на соседнюю вкладку — к видео. */
+async function backToVideo(): Promise<void> {
+  const tab = await chrome.tabs.getCurrent();
+  if (tab?.openerTabId !== undefined) await chrome.tabs.update(tab.openerTabId, { active: true }).catch(() => undefined);
+  if (tab?.id !== undefined) await chrome.tabs.remove(tab.id);
+  else window.close();
 }
 
 export function SettingsScreen() {
@@ -229,6 +244,32 @@ export function SettingsScreen() {
             <span className="mb-1 block text-sm font-medium text-slate-700">Язык конспекта по умолчанию</span>
             <LanguageSelect value={draft.defaultLanguage} onChange={(v) => set('defaultLanguage', v)} className="w-full" />
           </label>
+          <div data-testid="popup-tabs">
+            <span className="mb-1 block text-sm font-medium text-slate-700">Что показывать внизу окна расширения</span>
+            <span className="mb-1.5 block text-xs text-slate-500">Полный конспект всегда есть в Word/Markdown и на боковой панели YouTube.</span>
+            <div className="grid grid-cols-2 gap-1.5">
+              {POPUP_TAB_OPTIONS.map((o) => {
+                const checked = draft.popupTabs.includes(o.id);
+                return (
+                  <label key={o.id} className={cx('flex cursor-pointer gap-2 rounded-lg border p-2 text-sm', checked ? 'border-orange-400 bg-orange-50/60' : 'border-slate-200 hover:bg-slate-50')}>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      className="mt-0.5 accent-orange-500"
+                      onChange={() => {
+                        const next = checked ? draft.popupTabs.filter((t) => t !== o.id) : POPUP_TABS.filter((t) => t === o.id || draft.popupTabs.includes(t));
+                        if (next.length > 0) set('popupTabs', next);
+                      }}
+                    />
+                    <span>
+                      <span className="block font-medium text-slate-800">{o.title}</span>
+                      <span className="block text-xs text-slate-500">{o.hint}</span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
           <div>
             <span className="mb-1 block text-sm font-medium text-slate-700">Тип видео по умолчанию</span>
             <VideoTypeSelector value={draft.defaultVideoType} onChange={(v) => set('defaultVideoType', v)} />
@@ -265,6 +306,11 @@ export function SettingsScreen() {
           <Button variant="primary" onClick={() => void save()} disabled={saving}>
             {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} {saving ? 'Проверяем ключи…' : 'Сохранить'}
           </Button>
+          {saved && (
+            <Button onClick={() => void backToVideo()}>
+              <ArrowLeft size={16} /> Вернуться к видео
+            </Button>
+          )}
           <Button
             onClick={() => {
               setDraft(settings);
@@ -275,7 +321,12 @@ export function SettingsScreen() {
             Отмена
           </Button>
           <div className="flex-1 text-sm">
-            {saved && <span className="font-medium text-emerald-700">Настройки сохранены ✅</span>}
+            {saved && (
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="font-medium text-emerald-700">Настройки сохранены ✅</span>
+                <span className="text-xs text-slate-500">Эту вкладку можно закрыть — расширение открывается значком на панели.</span>
+              </span>
+            )}
             {errors.length > 0 && <span className="text-red-600">Исправьте ошибки выше</span>}
             {warnings.map((w) => (
               <span key={w} className="block text-amber-700">

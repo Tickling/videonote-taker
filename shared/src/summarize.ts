@@ -151,12 +151,33 @@ export async function summarizeTranscript(complete: ChatCompletionFn, options: S
   const progress = progressTracker(stepsFor(options) + (auto ? 1 : 0), options);
   progress.report();
   if (options.videoType !== 'auto') return { ...(await summarizeAs(complete, options, options.videoType, progress)), videoType: options.videoType, autoDetected: false };
-  const videoType = await detectVideoType(complete, { segments: options.segments, ...(options.title ? { title: options.title } : {}) });
-  progress.step();
-  return { ...(await summarizeAs(complete, options, videoType, progress)), videoType, autoDetected: true };
+
+  // Тип определяется в своём потоке, а части длинного видео тем временем уже пишутся
+  // (универсальным промптом). Тип нужен только при объединении — к тому моменту он готов.
+  const detectLane = Math.max(1, options.parallel ?? 1);
+  const typePromise = detectVideoType((p) => complete(p, detectLane), { segments: options.segments, ...(options.title ? { title: options.title } : {}) }).then((t) => {
+    progress.step();
+    return t;
+  });
+  typePromise.catch(() => undefined); // ошибка всплывёт там, где тип ждут
+  if (stepsFor(options) === 1) {
+    // Короткое видео — один запрос, и ему нужен тип: определение быстрое (короткий ответ)
+    const videoType = await typePromise;
+    return { ...(await summarizeAs(complete, options, videoType, progress)), videoType, autoDetected: true };
+  }
+  const result = await summarizeAs(complete, options, 'auto', progress, typePromise);
+  const videoType = await typePromise;
+  return { ...result, videoType, autoDetected: true };
 }
 
-async function summarizeAs(complete: ChatCompletionFn, options: SummarizeOptions, videoType: VideoTypeId, tracker?: Tracker): Promise<RawSummary> {
+async function summarizeAs(
+  complete: ChatCompletionFn,
+  options: SummarizeOptions,
+  videoType: VideoTypeId | 'auto',
+  tracker?: Tracker,
+  /** Тип, который ещё определяется: части пишутся без него, объединение ждёт его */
+  typeLater?: Promise<VideoTypeId>,
+): Promise<RawSummary> {
   const text = formatTranscriptForPrompt(options.segments);
   if (!text) throw new Error('Транскрипт пуст — нечего конспектировать');
   const parts = splitTranscript(text, options.maxCharsPerRequest);
@@ -182,7 +203,7 @@ async function summarizeAs(complete: ChatCompletionFn, options: SummarizeOptions
     } catch (error) {
       if (!isTooLarge(error)) throw error;
       // Не влезло в лимит — делим пополам и идём через объединение
-      return summarizeAs(complete, { ...options, maxCharsPerRequest: Math.ceil(text.length / 2) + 1 }, videoType);
+      return summarizeAs(complete, { ...options, maxCharsPerRequest: Math.ceil(text.length / 2) + 1 }, videoType, undefined, typeLater);
     }
   }
 
@@ -207,11 +228,15 @@ async function summarizeAs(complete: ChatCompletionFn, options: SummarizeOptions
   };
   const lanes = Math.max(1, Math.min(options.parallel ?? 1, parts.length));
   await Promise.all(Array.from({ length: lanes }, (_, lane) => worker(lane)));
-  const partials = results.flat();
+  const finalType: VideoTypeId = typeLater ? await typeLater : videoType === 'auto' ? 'educational' : videoType;
+  // Универсальные части собирают цитаты и героев на всякий случай — оставляем то, что нужно типу
+  const partials = results.flat().map((p) =>
+    typeLater ? { ...p, quotes: finalType === 'interview' ? p.quotes : [], characters: finalType === 'movie' ? p.characters : [] } : p,
+  );
 
   let merged: RawSummary;
   try {
-    merged = await mergeAll(complete, partials, videoType, options, progress.step);
+    merged = await mergeAll(complete, partials, finalType, options, progress.step);
   } catch (error) {
     if (isTooLarge(error)) merged = emptySummary();
     else throw error;

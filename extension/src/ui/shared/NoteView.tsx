@@ -10,9 +10,11 @@ import { downloadBlob } from './actions';
 import { Button, cx, Tabs } from './components';
 import { useContainer } from './hooks';
 
-export type NoteTab = 'summary' | 'transcript' | 'screenshots';
+export type NoteTab = 'brief' | 'summary' | 'transcript' | 'screenshots';
 
 interface NoteViewProps {
+  /** Показать только эти вкладки (в popup — только скриншоты, чтобы было место) */
+  only?: NoteTab[];
   note: VideoNote;
   /** Sidebar: перемотать видео на странице. Иначе таймкод открывает видео в новой вкладке. */
   onSeek?: (seconds: number) => void;
@@ -261,6 +263,43 @@ function TranscriptPanel({ note, onSeek }: Pick<NoteViewProps, 'note' | 'onSeek'
   );
 }
 
+/** Три главные мысли видео: главные идеи, а если их нет — первые предложения краткого содержания. */
+export function briefPoints(note: VideoNote): string[] {
+  const s = note.summary;
+  if (!s) return [];
+  const ideas = (s.ideas ?? []).filter(Boolean);
+  if (ideas.length > 0) return ideas.slice(0, 3);
+  return s.shortResume
+    .replace(/\s+/g, ' ')
+    .split(/(?<=[.!?…])\s+(?=[A-ZА-ЯЁ«*])/)
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .slice(0, 3);
+}
+
+function BriefPanel({ note }: Pick<NoteViewProps, 'note'>) {
+  const points = briefPoints(note);
+  if (points.length === 0) {
+    return <p className="p-4 text-sm text-slate-500">Конспекта ещё нет — нажмите «Создать конспект». Здесь появятся три главные мысли видео.</p>;
+  }
+  return (
+    <div className="space-y-2 p-4" data-testid="brief">
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">О чём видео — коротко</p>
+      <ol className="space-y-1.5">
+        {points.map((p, i) => (
+          <li key={p} className="flex gap-2 text-sm leading-snug text-slate-800">
+            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-orange-100 text-[11px] font-semibold text-orange-700">{i + 1}</span>
+            <span>
+              <InlineMarkdown text={p} />
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="text-[11px] text-slate-500">Полный конспект — в файле Word или Markdown (кнопки ниже) и на боковой панели YouTube.</p>
+    </div>
+  );
+}
+
 function ScreenshotsPanel({ note, onSeek }: Pick<NoteViewProps, 'note' | 'onSeek'>) {
   const { saveNote } = useContainer();
   if (note.screenshots.length === 0) {
@@ -342,18 +381,22 @@ export function NoteMeta({ note }: { note: VideoNote }) {
 }
 
 export function NoteView(props: NoteViewProps) {
-  const [localTab, setLocalTab] = useState<NoteTab>(props.note.summary || !props.note.transcript.segments.length ? 'summary' : 'transcript');
-  const tab = props.tab ?? localTab;
+  const initial: NoteTab = props.only?.[0] ?? (props.note.summary || !props.note.transcript.segments.length ? 'summary' : 'transcript');
+  const [localTab, setLocalTab] = useState<NoteTab>(initial);
+  const tab = props.only && !props.only.includes(props.tab ?? localTab) ? initial : (props.tab ?? localTab);
   const setTab = props.onTabChange ?? setLocalTab;
   const { note } = props;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <Tabs
-        tabs={[
-          { id: 'summary', label: 'Конспект' },
-          { id: 'transcript', label: 'Транскрипт', count: note.transcript.segments.length },
-          { id: 'screenshots', label: 'Скриншоты', count: note.screenshots.length },
-        ]}
+        tabs={(
+          [
+            { id: 'brief', label: 'Кратко' },
+            { id: 'summary', label: 'Конспект' },
+            { id: 'transcript', label: 'Транскрипт', count: note.transcript.segments.length },
+            { id: 'screenshots', label: 'Скриншоты', count: note.screenshots.length },
+          ] as Array<{ id: NoteTab; label: string; count?: number }>
+        ).filter((t) => (props.only ? props.only.includes(t.id) : t.id !== 'brief'))}
         value={tab}
         onChange={setTab}
       />
@@ -367,6 +410,7 @@ export function NoteView(props: NoteViewProps) {
             {...(props.summaryBusy !== undefined ? { summaryBusy: props.summaryBusy } : {})}
           />
         )}
+        {tab === 'brief' && <BriefPanel note={note} />}
         {tab === 'transcript' && <TranscriptPanel note={note} {...(props.onSeek ? { onSeek: props.onSeek } : {})} />}
         {tab === 'screenshots' && <ScreenshotsPanel note={note} {...(props.onSeek ? { onSeek: props.onSeek } : {})} />}
       </div>

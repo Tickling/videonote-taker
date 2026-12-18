@@ -258,6 +258,8 @@ if (STORE) {
 await settings.getByPlaceholder('gsk_...').fill('gsk_e2e_test_key');
 await settings.getByRole('button', { name: 'Сохранить' }).click();
 await settings.getByText('Настройки сохранены ✅').waitFor({ timeout: 10000 });
+check('настройки: после сохранения — «Вернуться к видео» и подсказка, что вкладку можно закрыть', (await settings.getByRole('button', { name: /Вернуться к видео/ }).count()) === 1 && (await settings.getByText('Эту вкладку можно закрыть').count()) === 1);
+check('настройки: выбор вкладок окна расширения (по умолчанию «Кратко» и «Скриншоты»)', (await settings.getByTestId('popup-tabs').locator('input:checked').count()) === 2);
 check('настройки: ключ Groq проверен и сохранён', llmCalls.some((c) => c.path.endsWith('/models') && c.auth === 'Bearer gsk_e2e_test_key'));
 await settings.screenshot({ path: join(out, '2-settings-saved.png'), fullPage: true });
 {
@@ -439,6 +441,14 @@ await popup.getByText('Основы Python за 10 минут').first().waitFor(
 await popup.waitForTimeout(500);
 await popup.screenshot({ path: join(out, '7-popup-note.png') });
 check('popup: показывает готовый конспект по ссылке', true);
+{
+  const brief = await popup.getByTestId('brief').locator('li').count();
+  check(
+    'popup: внизу «Кратко» (3 мысли) и «Скриншоты», без полного конспекта и транскрипта',
+    brief === 3 && (await popup.getByRole('tab', { name: /Скриншоты/ }).count()) === 1 && (await popup.getByRole('tab', { name: /^Транскрипт/ }).count()) === 0 && (await popup.getByRole('tab', { name: /^Конспект$/ }).count()) === 0,
+    `мыслей: ${brief}`,
+  );
+}
 {
   const speed = (await popup.getByTestId('speed-line').textContent()) ?? '';
   check('popup: под «Нейросеть» сразу видно время на это видео', /Это видео: (≈|<)/.test(speed), speed);

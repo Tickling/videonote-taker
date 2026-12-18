@@ -109,6 +109,19 @@ const SPECS: Record<VideoTypeId, TypeSpec> = {
   },
 };
 
+/**
+ * Часть длинного видео, пока тип ещё не определён: поля, нужные любому типу. Так части
+ * пишутся сразу, параллельно с определением типа, а тип применяется при объединении.
+ */
+const UNIVERSAL_PART: string[] = [
+  PART_TOPIC,
+  '"ideas": ["главная мысль этой части, ключевое — **жирным**"]',
+  '"quotes": [{ "text": "дословная яркая цитата, если есть", "timestamp": 340 }]',
+  '"characters": [{ "name": "имя героя — только если это фильм или сериал, иначе пустой список", "role": "роль" }]',
+  TIMECODES,
+  PART_RESUME,
+];
+
 export function languageName(code: string): string {
   return LANGUAGE_NAMES[code] ?? code;
 }
@@ -159,8 +172,13 @@ function baseSystem(language: string, videoType: VideoTypeId): string {
   return `Ты — эксперт по конспектам видео. Пиши на ${languageName(language)} языке, даже если транскрипт на другом. Опирайся только на транскрипт, не выдумывай события. Транскрипт может содержать ошибки автосубтитров — исправляй очевидные опечатки по смыслу. Это ${SPECS[videoType].title}.\n${ADS_RULE}\n${READABILITY_RULE}`;
 }
 
+function universalSystem(language: string): string {
+  return `Ты — эксперт по конспектам видео. Пиши на ${languageName(language)} языке, даже если транскрипт на другом. Опирайся только на транскрипт, не выдумывай события. Транскрипт может содержать ошибки автосубтитров — исправляй очевидные опечатки по смыслу.\n${ADS_RULE}\n${READABILITY_RULE}\nideas — 3–6 главных мыслей части. quotes — до 3 самых ярких дословных цитат (если их нет — пустой список).`;
+}
+
 export interface SummaryPromptInput {
-  videoType: VideoTypeId;
+  /** 'auto' — только для части длинного видео, пока тип не определён */
+  videoType: VideoTypeId | 'auto';
   language: string;
   transcript: string;
   title?: string;
@@ -169,11 +187,15 @@ export interface SummaryPromptInput {
 }
 
 export function buildSummaryPrompt(input: SummaryPromptInput): ChatPrompt {
-  const spec = SPECS[input.videoType];
   const isPart = Boolean(input.part && input.part.total > 1);
-  const fields = isPart ? spec.part : spec.full;
+  const universal = input.videoType === 'auto';
+  // Целиком видео без типа не конспектируем: тип нужен для набора полей
+  const type: VideoTypeId = input.videoType === 'auto' ? 'educational' : input.videoType;
+  const spec = SPECS[type];
+  const fields = universal && isPart ? UNIVERSAL_PART : isPart ? spec.part : spec.full;
   const topicsRule = fields.includes(TOPICS) ? `\n${TOPICS_RULE}` : '';
-  const system = `${baseSystem(input.language, input.videoType)}\n${spec.rules}${topicsRule}\n${TIMECODES_RULE}\n\n${jsonFormat(fields)}`;
+  const head = universal && isPart ? universalSystem(input.language) : `${baseSystem(input.language, type)}\n${spec.rules}`;
+  const system = `${head}${topicsRule}\n${TIMECODES_RULE}\n\n${jsonFormat(fields)}`;
 
   const header: string[] = [];
   if (input.title) header.push(`Название видео: ${input.title}`);

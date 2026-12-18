@@ -213,6 +213,42 @@ describe('прогресс и оставшееся время', () => {
     expect(updates.at(-1)).toMatchObject({ done: 13, eta: 0 });
   });
 
+  it('«Авто» on a long video: parts are written while the type is still being detected', async () => {
+    const events: string[] = [];
+    let releaseDetect: (() => void) | null = null;
+    const segments = Array.from({ length: 60 }, (_, i) => ({ start: i * 30, text: `Реплика ${i}: `.padEnd(400, 'текст ') }));
+    const result = await summarizeTranscript(
+      async (prompt, lane) => {
+        if (prompt.system.includes('определяешь жанр видео')) {
+          events.push(`detect:lane${lane}`);
+          await new Promise<void>((resolve) => (releaseDetect = resolve));
+          events.push('detect:done');
+          return '{"type":"interview"}';
+        }
+        if (prompt.user.includes('Это часть')) {
+          events.push('part');
+          // Пока пишется первая часть, тип ещё не известен — отпускаем определение
+          if (releaseDetect) {
+            const r = releaseDetect;
+            releaseDetect = null;
+            setTimeout(r, 0);
+          }
+          expect(prompt.system).not.toContain('ИНТЕРВЬЮ'); // универсальный промпт части
+          return JSON.stringify({ topic: 'Тема', ideas: ['Идея'], quotes: [{ text: 'Цитата', timestamp: 30 }], shortResume: 'Суть' });
+        }
+        events.push(prompt.system.includes('ИНТЕРВЬЮ') ? 'merge:interview' : 'merge:other');
+        return JSON.stringify({ shortResume: 'Итог', ideas: ['I'], conclusions: ['C'] });
+      },
+      { segments, videoType: 'auto', language: 'ru', maxCharsPerRequest: 6_000, parallel: 2 },
+    );
+    expect(events.indexOf('part')).toBeLessThan(events.indexOf('detect:done'));
+    expect(events[0]).toMatch(/^detect:lane2$|^part$/);
+    expect(events.filter((e) => e.startsWith('merge')).every((e) => e === 'merge:interview')).toBe(true);
+    expect(result.videoType).toBe('interview');
+    expect(result.autoDetected).toBe(true);
+    expect(result.quotes.length).toBeGreaterThan(0); // интервью — цитаты из частей сохранены
+  });
+
   it('«Авто»: progress is reported before type detection, detection counts as a step', async () => {
     const updates: Array<[number, number]> = [];
     let detected = false;

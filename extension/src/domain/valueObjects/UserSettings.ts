@@ -1,6 +1,10 @@
 import { SummaryProvider, TranscriptionProvider } from './Providers';
 import { VideoType } from './VideoType';
 
+/** Вкладки под формой в окне расширения: «Кратко» (3 мысли), скриншоты, полный конспект, транскрипт */
+export type PopupTab = 'brief' | 'screenshots' | 'summary' | 'transcript';
+export const POPUP_TABS: readonly PopupTab[] = ['brief', 'screenshots', 'summary', 'transcript'];
+
 export interface UserSettings {
   /** Чем транскрибировать, если автосубтитров нет. SUBTITLES = только субтитры. */
   transcriptionProvider: TranscriptionProvider;
@@ -11,6 +15,8 @@ export interface UserSettings {
   extraApiKeys: Partial<Record<SummaryProvider, string>>;
   /** Выбранная модель у каждого провайдера; нет записи — «Авто» (лучшая доступная) */
   summaryModels: Partial<Record<SummaryProvider, string>>;
+  /** Что показывать внизу окна расширения */
+  popupTabs: PopupTab[];
   defaultLanguage: string;
   defaultVideoType: VideoType;
   backendUrl: string;
@@ -25,6 +31,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   groqApiKey: null,
   extraApiKeys: {},
   summaryModels: {},
+  popupTabs: ['brief', 'screenshots'],
   defaultLanguage: 'ru',
   defaultVideoType: VideoType.AUTO,
   backendUrl: DEFAULT_BACKEND_URL,

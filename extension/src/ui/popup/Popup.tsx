@@ -122,7 +122,7 @@ function NewNoteScreen() {
         />
       </div>
       {note && (note.transcript.segments.length > 0 || note.summary || note.screenshots.length > 0) && (
-        <div className="flex min-h-[200px] flex-1 flex-col border-t border-slate-100">
+        <div className="flex min-h-[160px] flex-1 flex-col border-t border-slate-100">
           <div className="px-4 pt-3">
             <p className="truncate text-sm font-semibold text-slate-900" title={note.title}>
               {note.title}
@@ -130,6 +130,7 @@ function NewNoteScreen() {
           </div>
           <NoteView
             note={note}
+            only={settings.popupTabs}
             summaryBusy={task?.status === 'running'}
             onGenerateSummary={(type) => {
               setStartError(null);
