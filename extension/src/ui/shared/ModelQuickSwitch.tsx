@@ -4,7 +4,7 @@ import type { SummaryProvider } from '@domain/valueObjects/Providers';
 import { selectedModel, summaryApiKey } from '@domain/valueObjects/UserSettings';
 import { openSettings } from './actions';
 import { ResetInfo } from './components';
-import { ProviderAdvice } from './ProviderAdvice';
+import { ProviderAdvice, SpeedLine } from './ProviderAdvice';
 import { useContainer, useSettings } from './hooks';
 
 const ADD = '__add__';
@@ -62,13 +62,18 @@ export function ModelQuickSwitch({ transcriptChars, durationSec }: { transcriptC
         <option value={ADD}>➕ Добавить другую бесплатную нейросеть…</option>
       </select>
     </label>
+    {transcriptChars ? (
+      <div className="pl-6">
+        <SpeedLine settings={settings} chars={transcriptChars} onChoose={(provider) => void repo.save({ ...settings, summaryProvider: provider })} />
+      </div>
+    ) : null}
     {currentInfo && (
       <div className="pl-6">
         <ResetInfo info={currentInfo} compact />
       </div>
     )}
     {transcriptChars ? (
-      <div className="pt-1.5">
+      <div className="pl-6 pt-1">
         <ProviderAdvice
           settings={settings}
           chars={transcriptChars}

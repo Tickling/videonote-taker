@@ -440,6 +440,8 @@ await popup.waitForTimeout(500);
 await popup.screenshot({ path: join(out, '7-popup-note.png') });
 check('popup: показывает готовый конспект по ссылке', true);
 {
+  const speed = (await popup.getByTestId('speed-line').textContent()) ?? '';
+  check('popup: под «Нейросеть» сразу видно время на это видео', /Это видео: (≈|<)/.test(speed), speed);
   const advice = popup.getByTestId('provider-advice');
   await advice.locator('summary').click();
   await popup.screenshot({ path: join(out, '7b-popup-advice.png') });

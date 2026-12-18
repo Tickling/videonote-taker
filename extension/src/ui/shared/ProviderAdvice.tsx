@@ -28,10 +28,10 @@ export function ProviderAdvice({ settings, chars, durationSec, onChoose }: { set
   // Раскрываем сразу, если есть бесплатный вариант хотя бы вдвое быстрее текущего
   const muchFaster = Boolean(current && fastestFree && fastestFree.info.id !== current.info.id && fastestFree.seconds * 2 <= current.seconds);
   return (
-    <details className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs" open={muchFaster} data-testid="provider-advice">
+    <details className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs" data-testid="provider-advice" data-much-faster={muchFaster}>
       <summary className="flex cursor-pointer items-center gap-1.5 font-medium text-slate-800">
         <Zap size={13} className="text-orange-500" />
-        Что быстрее для этого видео{durationSec ? ` (${videoLength(durationSec)})` : ''}?
+        Сравнить нейросети для этого видео{durationSec ? ` (${videoLength(durationSec)})` : ''}
         {current && <span className="ml-auto whitespace-nowrap font-normal text-slate-500">сейчас {formatDuration(current.seconds)}</span>}
       </summary>
       <ul className="mt-2 space-y-1">
@@ -72,5 +72,42 @@ export function ProviderAdvice({ settings, chars, durationSec, onChoose }: { set
       </ul>
       <p className="mt-1.5 text-[11px] text-slate-500">Оценка приблизительная: скорость зависит от загрузки сервиса. Готовые части сохраняются, при смене нейросети работа продолжится.</p>
     </details>
+  );
+}
+
+/**
+ * Одна строка прямо под «Нейросеть»: сколько займёт это видео у выбранной и есть ли
+ * бесплатная заметно быстрее — с кнопкой «Выбрать».
+ */
+export function SpeedLine({ settings, chars, onChoose }: { settings: UserSettings; chars: number; onChoose: (p: SummaryProvider) => void }) {
+  const all = estimateAll(chars);
+  const current = all.find((e) => e.info.id === settings.summaryProvider);
+  const fastestFree = all.find((e) => e.info.free && e.fitsDaily);
+  if (!current) return null;
+  const better = fastestFree && fastestFree.info.id !== current.info.id && fastestFree.seconds * 1.5 <= current.seconds ? fastestFree : null;
+  return (
+    <div data-testid="speed-line" className={cx('flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-md px-2 py-1 text-xs', better ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800')}>
+      <span>
+        <Zap size={13} className="-mt-0.5 mr-1 inline" />
+        Это видео: <b>{formatDuration(current.seconds)}</b>
+        {!better && current.info.id === fastestFree?.info.id ? ' — самый быстрый из бесплатных' : ''}
+      </span>
+      {better && (
+        <>
+          <span>
+            · быстрее: <b>{better.info.name} {formatDuration(better.seconds)}</b>
+          </span>
+          {summaryApiKey(settings, better.info.id) !== null ? (
+            <button type="button" onClick={() => onChoose(better.info.id)} className="rounded border border-amber-300 bg-white px-1.5 py-0.5 font-medium hover:border-orange-400">
+              Выбрать
+            </button>
+          ) : (
+            <button type="button" onClick={openSettings} className="rounded border border-dashed border-amber-400 px-1.5 py-0.5 font-medium">
+              + ключ
+            </button>
+          )}
+        </>
+      )}
+    </div>
   );
 }
