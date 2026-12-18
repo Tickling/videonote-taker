@@ -178,12 +178,13 @@ export function PodcastStatus({ state, onRetry, onRecord, onStop, onDownloadAgai
   }
   return (
     <div className="space-y-1.5" data-testid="podcast-status">
-      {state.error && <ErrorBanner error={state.error} onRetry={onRetry} />}
+      {/* Кнопка — над текстом ошибки, чтобы была видна без прокрутки */}
       {state.canRecord && onRecord && (
         <Button className="w-full" variant="primary" onClick={onRecord} data-testid="podcast-record">
-          <Mic size={14} /> Записать звук вкладки (в реальном времени)
+          <Mic size={14} /> Записать звук вкладки
         </Button>
       )}
+      {state.error && <ErrorBanner error={state.error} onRetry={onRetry} />}
     </div>
   );
 }
