@@ -1,3 +1,4 @@
+// Сохранение настроек с проверкой новых ключей. Для продукта: uC «Настроить».
 import type { IApiKeyValidator } from '@domain/ports/IApiKeyValidator';
 import type { ISettingsRepository } from '@domain/ports/ISettingsRepository';
 import { SummaryProvider, TranscriptionProvider } from '@domain/valueObjects/Providers';

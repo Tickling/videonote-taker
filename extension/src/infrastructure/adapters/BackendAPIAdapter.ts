@@ -1,3 +1,4 @@
+// HTTP-клиент локального сервера.
 import type { Segment } from '@domain/entities/Segment';
 import { DomainError } from '@domain/errors';
 import type {

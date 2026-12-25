@@ -1,3 +1,4 @@
+// Выгрузка в Word и Markdown. Для продукта: uC «Экспорт».
 import { NoteNotFoundError } from '@domain/errors';
 import type { IDocumentExporter, IMarkdownExporter } from '@domain/ports/IDocumentExporter';
 import type { INoteRepository } from '@domain/ports/INoteRepository';

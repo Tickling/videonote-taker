@@ -1,3 +1,4 @@
+// Интерфейс логгера.
 export type LogFields = Record<string, unknown>;
 
 export interface ILogger {

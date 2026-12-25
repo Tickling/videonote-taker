@@ -1,3 +1,4 @@
+// Настройки: транскрибация, нейросеть, общие, «Сохранить / Вернуться / Отмена».
 import { ArrowLeft, BookOpen, Brain, Eye, EyeOff, FileText, Globe, Loader2, Save, Server } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { SettingsFieldError } from '@application/useCases/SaveSettingsUseCase';

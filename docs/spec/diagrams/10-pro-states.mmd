@@ -1,0 +1,12 @@
+stateDiagram-v2
+  direction LR
+  [*] --> free
+  free --> trial: «Попробовать 7 дней» (один раз)
+  trial --> free: прошло 7 дней
+  free --> pro: ключ с датой
+  trial --> pro: ключ с датой
+  pro --> expired: дата окончания прошла
+  expired --> pro: новый ключ
+  free --> owner: ключ владельца
+  pro --> owner: ключ владельца
+  owner --> owner: бессрочно

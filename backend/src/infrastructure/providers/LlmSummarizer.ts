@@ -1,3 +1,4 @@
+// Конспект через нейросеть на сервере.
 import OpenAI from 'openai';
 import type { ChatPrompt } from '@shared/prompts.js';
 import { summarizeTranscript } from '@shared/summarize.js';

@@ -1,3 +1,4 @@
+// Конспект через любую OpenAI-совместимую нейросеть: модели, параллельность, прогресс, ошибки.
 import OpenAI from 'openai';
 import { summarizeTranscript } from '@shared/summarize';
 import type { ChatPrompt } from '@shared/prompts';

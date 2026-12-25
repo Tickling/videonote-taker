@@ -1,3 +1,4 @@
+// Конспект: «О чём видео», идеи, цитаты, таймкоды….
 import type { SummaryProvider } from '../valueObjects/Providers';
 import type { Timestamp } from '../valueObjects/Timestamp';
 import type { VideoType } from '../valueObjects/VideoType';

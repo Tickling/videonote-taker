@@ -1,3 +1,4 @@
+// Блок создания: тип, язык, кнопки, статус задачи и подкаста. Для продукта: общий для окна и панели.
 import { FolderOpen, Headphones, Loader2, Mic, Sparkles, Square } from 'lucide-react';
 import type { MainActions } from '@domain/valueObjects/UserSettings';
 import type { VideoType } from '@domain/valueObjects/VideoType';

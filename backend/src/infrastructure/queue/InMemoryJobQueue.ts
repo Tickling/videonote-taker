@@ -1,3 +1,4 @@
+// Очередь задач с ограничением параллельности.
 import { randomUUID } from 'node:crypto';
 import type { ProcessVideoJobUseCase } from '../../application/ProcessVideoJobUseCase.js';
 import { toAppError } from '../../domain/errors.js';

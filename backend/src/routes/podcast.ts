@@ -1,3 +1,4 @@
+// API подкаста: создать, статус, скачать файл.
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import type { FastifyInstance } from 'fastify';

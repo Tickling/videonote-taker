@@ -1,3 +1,4 @@
+// Проверка работы сервера.
 import type { FastifyInstance } from 'fastify';
 
 export interface HealthChecks {

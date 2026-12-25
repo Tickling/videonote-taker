@@ -1,3 +1,4 @@
+// Таймкод (безопасное создание).
 import { formatTimecode, parseTimecode } from '@shared/timecode';
 
 export class Timestamp {

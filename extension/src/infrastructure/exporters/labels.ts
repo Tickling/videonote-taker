@@ -1,3 +1,4 @@
+// Подписи типов видео и платформ.
 import { providerLabel } from '@domain/valueObjects/LlmCatalog';
 import { SummaryProvider, type TranscriptSource } from '@domain/valueObjects/Providers';
 import { VideoPlatform } from '@domain/valueObjects/VideoPlatform';

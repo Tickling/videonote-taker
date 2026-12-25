@@ -1,3 +1,4 @@
+// Написать конспект по транскрипту и сохранить. Для продукта: uC «Создать конспект», шаг 2.
 import { NoteNotFoundError, SummarizationError, DomainError } from '@domain/errors';
 import type { VideoNote } from '@domain/entities/VideoNote';
 import type { INoteRepository } from '@domain/ports/INoteRepository';

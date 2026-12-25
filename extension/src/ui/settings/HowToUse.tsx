@@ -1,3 +1,4 @@
+// «Как пользоваться»: быстрый старт, нейросети, типы видео, форматы, подкаст, Pro.
 import { BookOpen } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { LLM_CATALOG } from '@domain/valueObjects/LlmCatalog';

@@ -1,3 +1,4 @@
+// Разбор VTT/SRT и удаление повторов автосубтитров.
 import type { Segment } from '../../domain/types.js';
 
 interface Cue {

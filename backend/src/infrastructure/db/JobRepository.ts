@@ -1,3 +1,4 @@
+// Сохранение задач; незавершённые после перезапуска помечаются.
 import { eq, inArray, lt } from 'drizzle-orm';
 import type { IJobRepository } from '../../domain/ports.js';
 import type { Job, JobResult, TranscriptionMode, VideoTypeChoice } from '../../domain/types.js';

@@ -1,3 +1,5 @@
+// Интерфейс локального сервера: задачи, подкаст, проверка работы. Для продукта: реализация —
+// `BackendAPIAdapter`.
 import type { Segment } from '../entities/Segment';
 import type { TranscriptSource } from '../valueObjects/Providers';
 import type { VideoType } from '../valueObjects/VideoType';

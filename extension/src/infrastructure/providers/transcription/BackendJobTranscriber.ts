@@ -1,3 +1,4 @@
+// Задача на сервере и опрос статуса.
 import { DomainError, SubtitlesNotFoundError, TranscriptionError } from '@domain/errors';
 import type { IBackendClient, JobStatus, TranscriptionMode } from '@domain/ports/IBackendClient';
 import type { ILogger } from '@domain/ports/ILogger';

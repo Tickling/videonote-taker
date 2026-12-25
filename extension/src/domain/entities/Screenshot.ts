@@ -1,3 +1,4 @@
+// Скриншот кадра с таймкодом и комментарием.
 import type { Timestamp } from '../valueObjects/Timestamp';
 
 export interface Screenshot {

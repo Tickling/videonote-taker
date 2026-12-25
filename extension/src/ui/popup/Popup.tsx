@@ -1,3 +1,5 @@
+// Окно расширения: источник, тип, язык, кнопки «Конспект»/«Подкаст» (значок Pro), нейросеть, прогресс внизу,
+// история. Для продукта: главная форма.
 import { ArrowLeft, Camera, FileText, FolderOpen, Link2, Pencil, ScrollText, Search, Sparkles, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { VideoNote } from '@domain/entities/VideoNote';

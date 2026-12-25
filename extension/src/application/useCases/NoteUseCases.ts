@@ -1,3 +1,4 @@
+// Список, сохранение, удаление заметок. Для продукта: uC «История».
 import { NoteNotFoundError } from '@domain/errors';
 import type { VideoNote } from '@domain/entities/VideoNote';
 import type { INoteRepository } from '@domain/ports/INoteRepository';

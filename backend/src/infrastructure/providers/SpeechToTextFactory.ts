@@ -1,3 +1,4 @@
+// Выбор распознавания речи.
 import type { ILogger, ISpeechToText, ISpeechToTextFactory } from '../../domain/ports.js';
 import type { FfmpegAudio } from '../adapters/FfmpegAudio.js';
 import { LocalWhisperProvider } from './LocalWhisperProvider.js';

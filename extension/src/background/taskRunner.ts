@@ -1,3 +1,4 @@
+// Фоновые задачи «транскрипт + конспект»: прогресс в storage, окно можно закрыть.
 import { DomainError, MissingApiKeyError } from '@domain/errors';
 import type { ProgressUpdate } from '@domain/ports/ITranscriptionService';
 import { VideoUrl } from '@domain/valueObjects/VideoUrl';

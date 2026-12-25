@@ -1,3 +1,4 @@
+// yt-dlp: субтитры, аудио, прогресс, авто-прокси VPN.
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { AppError, TranscriptionError } from '../../domain/errors.js';

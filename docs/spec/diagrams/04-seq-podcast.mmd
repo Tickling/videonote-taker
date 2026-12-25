@@ -1,0 +1,36 @@
+sequenceDiagram
+  autonumber
+  actor U as Пользователь
+  participant P as Окно расширения
+  participant BG as Service worker
+  participant CS as Content script
+  participant MW as Скрипт страницы (MAIN)
+  participant YT as Плеер YouTube
+  participant BE as Сервер VideoNote
+  U->>P: «Подкаст»
+  P->>BG: create-podcast {url, title, tabId}
+  BG->>BG: requirePro('podcast')
+  BG->>CS: podcast-capture-start {noteId, fileBase}
+  CS->>CS: Видео во вкладке = видео из окна?
+  CS->>MW: postMessage start
+  alt Скрипт подключён после плеера (вкладка старше расширения)
+    MW-->>BG: error RELOAD
+    BG->>BG: chrome.tabs.reload → ждать загрузки → повторить
+  end
+  MW->>YT: setPlaybackQualityRange(tiny), loadVideoById(start 0)
+  MW->>YT: muted, playbackRate 16
+  loop Каждую секунду
+    YT->>MW: appendBuffer(аудио) — копия куска
+    MW-->>CS: progress {время, длительность, байты}
+    CS-->>BG: podcast-browser-progress
+  end
+  alt Видео доиграло
+    MW-->>CS: done {mime, куски}
+    CS->>CS: Blob → <a download> → «Загрузки»
+    CS-->>BG: podcast-browser-done {fileName}
+    BG->>BG: downloads.search → «Показать в папке»
+  else Нет звука 30 с / стоит 60 с / ошибка
+    BG->>CS: podcast-capture-stop
+    BG->>BE: POST /api/podcast
+    BE-->>BG: jobId → опрос статуса → файл MP3
+  end

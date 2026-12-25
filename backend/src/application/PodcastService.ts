@@ -1,3 +1,4 @@
+// Задачи подкаста: MP3, прогресс, хранение файла час.
 import { randomUUID } from 'node:crypto';
 import { toAppError } from '../domain/errors.js';
 import type { ILogger, IVideoInfoProvider, IWorkDirFactory } from '../domain/ports.js';

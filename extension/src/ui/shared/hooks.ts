@@ -1,3 +1,4 @@
+// Подписка экранов на заметки, задачи, подкаст, настройки и статус Pro.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { VideoNote } from '@domain/entities/VideoNote';
 import { DEFAULT_SETTINGS, type UserSettings } from '@domain/valueObjects/UserSettings';

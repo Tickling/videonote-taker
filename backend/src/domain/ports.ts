@@ -1,3 +1,4 @@
+// Интерфейсы сервера.
 import type { Credentials, Job, ProgressReporter, Segment, SummaryResult, Transcript, VideoInfo, VideoTypeChoice } from './types.js';
 
 export interface ILogger {

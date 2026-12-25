@@ -1,3 +1,4 @@
+// Сравнение нейросетей для этого видео.
 import { Zap } from 'lucide-react';
 import { estimateAll, formatDuration } from '@application/services/SummaryEstimate';
 import type { SummaryProvider } from '@domain/valueObjects/Providers';

@@ -1,3 +1,4 @@
+// Фраза транскрипта с таймкодом.
 import type { Timestamp } from '../valueObjects/Timestamp';
 
 export interface Segment {

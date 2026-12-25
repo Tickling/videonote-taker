@@ -1,3 +1,4 @@
+// Аудиофрагмент real-time → фразы.
 import { AppError } from '../domain/errors.js';
 import type { ILogger, ISpeechToTextFactory, IWorkDirFactory } from '../domain/ports.js';
 import type { Segment } from '../domain/types.js';

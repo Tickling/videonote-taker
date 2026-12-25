@@ -1,3 +1,4 @@
+// Просмотр заметки: Кратко, Конспект, Транскрипт, Скриншоты, выгрузка.
 import { Copy, FileDown, FileText, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';

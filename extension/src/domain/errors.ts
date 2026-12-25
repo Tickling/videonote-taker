@@ -1,3 +1,5 @@
+// Ошибки с кодом и понятным текстом: нет ключа, лимит, провайдер недоступен, `PRO_REQUIRED`…. Для продукта: по
+// коду UI показывает нужную кнопку.
 export type ErrorCode =
   | 'UNSUPPORTED_URL'
   | 'SUBTITLES_NOT_FOUND'

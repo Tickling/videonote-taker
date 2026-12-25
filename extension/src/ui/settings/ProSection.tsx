@@ -1,3 +1,4 @@
+// Раздел «⭐ Pro»: статус, что даёт Pro, тарифы с подарками, «Попробовать 7 дней», ввод ключа.
 import { Gift, KeyRound, Loader2, Sparkles, Star } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {

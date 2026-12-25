@@ -1,3 +1,4 @@
+// Запись звука вкладки в реальном времени; общий offscreen-документ.
 import { TranscriptionError } from '@domain/errors';
 import { TranscriptionProvider } from '@domain/valueObjects/Providers';
 import type { VideoType } from '@domain/valueObjects/VideoType';

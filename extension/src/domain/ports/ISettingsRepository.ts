@@ -1,3 +1,4 @@
+// Интерфейс хранилища настроек.
 import type { UserSettings } from '../valueObjects/UserSettings';
 
 export interface ISettingsRepository {

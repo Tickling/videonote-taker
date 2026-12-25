@@ -1,3 +1,4 @@
+// Сборка Fastify: маршруты, сервисы, маскировка ключей в логах.
 import { existsSync } from 'node:fs';
 import Fastify, { type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';

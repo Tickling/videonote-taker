@@ -1,3 +1,4 @@
+// Схемы запросов (zod).
 import { parseVideoUrl } from '@shared/videoUrl.js';
 import { z } from 'zod';
 import type { Credentials } from '../domain/types.js';

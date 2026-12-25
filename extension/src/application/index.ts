@@ -1,3 +1,4 @@
+// Общий экспорт слоя.
 export * from './services/TranscriptionChain';
 export * from './services/SummaryServiceFactory';
 export * from './useCases/TranscribeVideoUseCase';

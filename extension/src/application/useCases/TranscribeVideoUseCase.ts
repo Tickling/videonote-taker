@@ -1,3 +1,4 @@
+// «По ссылке»: получить транскрипт и сохранить заметку. Для продукта: uC «Создать конспект», шаг 1.
 import { cleanVideoTitle, createVideoNote, type VideoNote } from '@domain/entities/VideoNote';
 import type { INoteRepository } from '@domain/ports/INoteRepository';
 import type { ILogger } from '@domain/ports/ILogger';

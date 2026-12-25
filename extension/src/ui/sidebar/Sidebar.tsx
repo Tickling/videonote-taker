@@ -1,3 +1,4 @@
+// Боковая панель на странице видео; клик по таймкоду перематывает видео.
 import { Camera } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { VideoType } from '@domain/valueObjects/VideoType';

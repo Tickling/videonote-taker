@@ -1,3 +1,4 @@
+// Провайдеры транскрипции и конспекта.
 export enum TranscriptionProvider {
   SUBTITLES = 'subtitles', // Бесплатно, по умолчанию
   OPENAI_WHISPER = 'whisper', // Платно, опционально

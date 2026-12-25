@@ -1,0 +1,22 @@
+sequenceDiagram
+  autonumber
+  actor U as Пользователь
+  participant P as Окно расширения
+  participant BG as Service worker
+  participant OD as Offscreen-документ
+  participant W as Whisper
+  participant ST as chrome.storage
+  U->>P: «Запись в реальном времени (Whisper)»
+  P->>BG: realtime-start {tabId, язык, тип}
+  BG->>BG: tabCapture.getMediaStreamId
+  BG->>OD: start-recording {streamId, 15 с}
+  loop Каждые 15 секунд
+    OD-->>BG: realtime-chunk (аудио, позиция видео)
+    BG->>W: Распознать фрагмент
+    W-->>BG: Фразы
+    BG->>ST: Добавить фразы к транскрипту
+  end
+  U->>P: «Стоп»
+  P->>BG: realtime-stop
+  BG->>OD: stop-recording
+  BG->>BG: Конспект по транскрипту (как в UC-01)

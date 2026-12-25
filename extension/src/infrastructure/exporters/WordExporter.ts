@@ -1,3 +1,4 @@
+// Файл Word с кликабельными таймкодами.
 import {
   AlignmentType,
   BorderStyle,

@@ -1,3 +1,4 @@
+// Карточка «Нейросеть»: выбор, время на это видео, лимит.
 import { Brain, ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import { LLM_CATALOG } from '@domain/valueObjects/LlmCatalog';

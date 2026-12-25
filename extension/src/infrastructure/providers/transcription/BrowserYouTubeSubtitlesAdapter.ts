@@ -1,3 +1,4 @@
+// Субтитры YouTube из вкладки браузера (через VPN браузера). Для продукта: сервер для YouTube не нужен.
 import { SubtitlesNotFoundError, TranscriptionError } from '@domain/errors';
 import type { ILogger } from '@domain/ports/ILogger';
 import type { ITranscriptionService, TranscriptionInput, TranscriptionResult } from '@domain/ports/ITranscriptionService';

@@ -1,3 +1,4 @@
+// Кнопки, вкладки, прогресс, ошибки с действиями (в том числе «⭐ Попробовать Pro»).
 import { AlertTriangle, BookOpen, CheckCircle2, Loader2, Settings, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { SUPPORTED_LANGUAGES } from '@domain/valueObjects/Language';

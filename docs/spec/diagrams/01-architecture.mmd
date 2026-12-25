@@ -1,0 +1,34 @@
+flowchart LR
+  subgraph Browser["Браузер Chrome (VPN браузера действует здесь)"]
+    direction TB
+    UI["Окно расширения / Настройки / Боковая панель<br/>React + Tailwind"]
+    BG["Service worker<br/>taskRunner · podcast · realtime · requirePro"]
+    CS["Content script<br/>кнопка, панель, скриншоты"]
+    MW["Скрипт страницы YouTube (MAIN)<br/>субтитры плеера · MediaSource"]
+    OFF["Offscreen-документ<br/>tabCapture · MediaRecorder"]
+    ST[("chrome.storage<br/>local: заметки, задачи<br/>sync: лицензия")]
+    LIC["Проверка ключа Pro<br/>WebCrypto ECDSA P-256"]
+  end
+  subgraph PC["Компьютер пользователя (необязательно)"]
+    BE["Сервер VideoNote<br/>Fastify · yt-dlp · ffmpeg · SQLite"]
+    VPN["VPN-программа<br/>системный прокси"]
+  end
+  YT["YouTube / Rutube / VK"]
+  subgraph AI["Внешние AI-сервисы"]
+    direction TB
+    LLM["Нейросети<br/>Groq · Gemini · OpenRouter · Cerebras · Mistral · OpenAI"]
+    W["Whisper<br/>OpenAI или whisper.cpp"]
+  end
+  UI <-->|сообщения| BG
+  UI <-->|подписка| ST
+  BG <--> ST
+  BG <--> CS
+  CS <-->|postMessage| MW
+  BG <--> OFF
+  BG --> LIC
+  MW -->|загружает плеер| YT
+  BG -->|HTTPS| LLM
+  BG -->|аудио| W
+  BG <-->|HTTP localhost| BE
+  BE -->|yt-dlp| YT
+  BE -.->|авто-поиск прокси| VPN

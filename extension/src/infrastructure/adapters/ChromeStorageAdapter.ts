@@ -1,3 +1,4 @@
+// Заметки и настройки в `chrome.storage`.
 import type { VideoNote } from '@domain/entities/VideoNote';
 import type { INoteRepository } from '@domain/ports/INoteRepository';
 import type { ISettingsRepository } from '@domain/ports/ISettingsRepository';

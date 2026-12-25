@@ -1,3 +1,4 @@
+// Типы задач и результатов.
 import type { RawSummary, VideoTypeChoice, VideoTypeId } from '@shared/summaryContract.js';
 
 export type { VideoTypeChoice, VideoTypeId };
