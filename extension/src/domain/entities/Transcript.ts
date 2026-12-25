@@ -1,3 +1,4 @@
+// Транскрипт и поиск фразы по времени.
 import type { TranscriptSource } from '../valueObjects/Providers';
 import type { Timestamp } from '../valueObjects/Timestamp';
 import type { Segment } from './Segment';

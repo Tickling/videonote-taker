@@ -64,14 +64,21 @@ if (-not (Test-Command 'yt-dlp') -or -not (Test-Command 'ffmpeg')) {
 
 # 3. Настройки и компоненты сервера
 if (-not (Test-Path '.env')) { Copy-Item '.env.example' '.env' }
-if (-not (Test-Path 'node_modules')) {
-  Say '[i] Первый запуск: устанавливаю компоненты сервера (1-2 минуты)...' Cyan
+# Компоненты ставятся заново, если их нет или после обновления изменился их список
+$depsHash = (Get-FileHash 'package.json' -Algorithm SHA256).Hash
+$stampFile = Join-Path 'node_modules' '.videonote-deps'
+$installed = if (Test-Path $stampFile) { (Get-Content $stampFile -Raw).Trim() } else { '' }
+$missing = @((Get-Content 'package.json' -Raw | ConvertFrom-Json).dependencies.PSObject.Properties.Name | Where-Object { -not (Test-Path (Join-Path 'node_modules' $_)) })
+if (-not (Test-Path 'node_modules') -or $installed -ne $depsHash -or $missing.Count -gt 0) {
+  if (Test-Path 'node_modules') { Say '[i] Сервер обновился: доустанавливаю компоненты (1-2 минуты)...' Cyan }
+  else { Say '[i] Первый запуск: устанавливаю компоненты сервера (1-2 минуты)...' Cyan }
   & npm.cmd install --omit=dev --no-audit --no-fund
   if ($LASTEXITCODE -ne 0) {
     Say '[!] Не удалось установить компоненты. Проверьте интернет и запустите снова.' Red
     if (Test-Path 'node_modules') { Remove-Item 'node_modules' -Recurse -Force }
     Stop-WithPause 1
   }
+  Set-Content -Path $stampFile -Value $depsHash -Encoding ASCII
 }
 
 # 4. Запуск

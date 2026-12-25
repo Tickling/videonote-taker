@@ -1,3 +1,4 @@
+// Интерфейс хранилища заметок.
 import type { VideoNote } from '../entities/VideoNote';
 
 export interface INoteRepository {

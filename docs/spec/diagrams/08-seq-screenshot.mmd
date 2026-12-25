@@ -1,0 +1,14 @@
+sequenceDiagram
+  autonumber
+  actor U as Пользователь
+  participant CS as Content script
+  participant BG as Service worker
+  participant ST as chrome.storage
+  U->>CS: Ctrl+Shift+S или 📷
+  CS->>CS: Найти главное видео, кадр через canvas
+  alt Кадр защищён (DRM / cross-origin)
+    CS->>BG: capture-visible-tab
+    BG-->>CS: JPEG видимой области
+  end
+  CS->>ST: Скриншот + таймкод + фраза транскрипта
+  ST-->>CS: Панель «Скриншоты» обновилась

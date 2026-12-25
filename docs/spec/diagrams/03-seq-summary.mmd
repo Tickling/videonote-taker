@@ -1,0 +1,30 @@
+sequenceDiagram
+  autonumber
+  actor U as Пользователь
+  participant P as Окно расширения
+  participant BG as Service worker
+  participant ST as chrome.storage
+  participant CS as Вкладка YouTube
+  participant LLM as Нейросеть
+  U->>P: Открыть на вкладке видео, нажать «Конспект»
+  P->>BG: create-note {url, язык, тип}
+  BG->>BG: requireProForUrl — YouTube бесплатно
+  BG->>ST: task:id running, 1%
+  BG-->>P: {noteId}
+  ST-->>P: onChanged → прогресс внизу окна
+  BG->>CS: extract-youtube-captions
+  CS->>CS: Панель «Расшифровка» или перехват timedtext у плеера
+  CS-->>BG: Фразы с таймкодами
+  BG->>ST: note:id — транскрипт
+  par Части параллельно (и тип видео при «Авто»)
+    BG->>LLM: Часть 1…N
+    LLM-->>BG: JSON части
+  end
+  alt 429 или провайдер недоступен
+    BG->>LLM: Другая модель / следующий бесплатный провайдер
+    BG->>ST: notice «Gemini не сработал → пишет Groq»
+  end
+  BG->>LLM: Объединение частей
+  LLM-->>BG: Итоговый конспект
+  BG->>ST: note:id — конспект, task completed 100%
+  ST-->>P: onChanged → «Кратко», «Конспект», «Транскрипт», «Скриншоты»

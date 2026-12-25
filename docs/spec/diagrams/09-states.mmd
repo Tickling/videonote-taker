@@ -1,0 +1,18 @@
+stateDiagram-v2
+  direction LR
+  state "Задача конспекта (task:id)" as T {
+    [*] --> running: create-note
+    running --> completed: конспект сохранён
+    running --> failed: ошибка (код + текст + действие)
+    failed --> running: «Повторить» (кэш частей)
+  }
+  state "Подкаст (podcast:id)" as Pd {
+    [*] --> browser: вкладка YouTube
+    [*] --> server: ссылка / не YouTube
+    browser --> server: нет звука 30 с / ошибка
+    browser --> done: файл сохранён
+    server --> done: MP3 скачан
+    server --> failedP: сервер не запущен / нет сети
+    failedP --> recording: «Записать звук вкладки»
+    recording --> done: видео доиграло / «Остановить»
+  }

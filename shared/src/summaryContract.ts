@@ -2,6 +2,15 @@
 
 export type VideoTypeId = 'educational' | 'interview' | 'entertainment' | 'movie';
 
+/** Выбор пользователя: конкретный тип или «определить автоматически». */
+export type VideoTypeChoice = VideoTypeId | 'auto';
+
+export const VIDEO_TYPE_IDS: readonly VideoTypeId[] = ['educational', 'interview', 'entertainment', 'movie'];
+
+export function isVideoTypeId(value: unknown): value is VideoTypeId {
+  return typeof value === 'string' && (VIDEO_TYPE_IDS as readonly string[]).includes(value);
+}
+
 export interface RawTimedItem {
   text: string;
   timestamp: number;
@@ -17,6 +26,13 @@ export interface RawReading {
   why: string;
 }
 
+/** Тема видео: заголовок, где начинается и короткий разбор (Markdown, ключевое — **жирным**). */
+export interface RawTopic {
+  title: string;
+  timestamp: number;
+  text: string;
+}
+
 export interface RawRating {
   /** 1–10 */
   score: number;
@@ -28,8 +44,10 @@ export interface RawSummary {
   shortResume: string;
   /** Таймкоды: ключевые моменты по ходу видео */
   keyPoints: RawTimedItem[];
-  /** Старый формат (до разделения по типам видео) — показывается, если есть */
+  /** Подробный разбор по темам (Markdown). У старых конспектов — «подробный конспект». */
   detailedNotes: string;
+  /** Темы видео по порядку; при сохранении сворачиваются в detailedNotes */
+  topics: RawTopic[];
   quotes: RawTimedItem[];
   /** Основные мысли и идеи */
   ideas: string[];
@@ -58,7 +76,7 @@ export class SummaryParseError extends Error {
 }
 
 export function emptySummary(): RawSummary {
-  return { shortResume: '', keyPoints: [], detailedNotes: '', quotes: [], ideas: [], conclusions: [], characters: [], rating: null, furtherReading: [], example: '' };
+  return { shortResume: '', keyPoints: [], detailedNotes: '', topics: [], quotes: [], ideas: [], conclusions: [], characters: [], rating: null, furtherReading: [], example: '' };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -112,6 +130,21 @@ function toReading(value: unknown): RawReading[] {
   );
 }
 
+function toTopics(data: Record<string, unknown>, shortResume: string, keyPoints: RawTimedItem[]): RawTopic[] {
+  const value = data['topics'];
+  if (Array.isArray(value)) {
+    return value.flatMap((v) =>
+      isRecord(v) && str(v['title']) && str(v['text'] ?? v['summary'])
+        ? [{ title: str(v['title']), timestamp: toSeconds(v['timestamp'] ?? v['time']), text: str(v['text'] ?? v['summary']) }]
+        : [],
+    );
+  }
+  // Часть длинного видео: одна тема — заголовок части + её краткое содержание
+  const topic = str(data['topic']);
+  if (topic && shortResume) return [{ title: topic, timestamp: keyPoints[0]?.timestamp ?? 0, text: shortResume }];
+  return [];
+}
+
 function toRating(value: unknown): RawRating | null {
   if (!isRecord(value)) return null;
   const score = Number(value['score']);
@@ -143,10 +176,13 @@ export function extractJson(raw: string): unknown {
 export function parseSummary(raw: string): RawSummary {
   const data = extractJson(raw);
   if (!isRecord(data)) throw new SummaryParseError('Ответ модели не является объектом');
+  const shortResume = str(data['shortResume'] ?? data['summary']);
+  const keyPoints = toTimedItems(data['timecodes'] ?? data['keyPoints']);
   const summary: RawSummary = {
-    shortResume: str(data['shortResume'] ?? data['summary']),
+    shortResume,
     detailedNotes: str(data['detailedNotes']),
-    keyPoints: toTimedItems(data['timecodes'] ?? data['keyPoints']),
+    topics: toTopics(data, shortResume, keyPoints),
+    keyPoints,
     quotes: toTimedItems(data['quotes']),
     ideas: toStrings(data['ideas']),
     conclusions: toStrings(data['conclusions']),

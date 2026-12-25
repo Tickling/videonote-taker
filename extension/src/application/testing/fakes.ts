@@ -1,3 +1,4 @@
+// Поддельные реализации интерфейсов для тестов.
 import type { VideoNote } from '@domain/entities/VideoNote';
 import type { ILogger } from '@domain/ports/ILogger';
 import type { INoteRepository } from '@domain/ports/INoteRepository';

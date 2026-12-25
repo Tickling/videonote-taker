@@ -1,3 +1,4 @@
+// Ошибки сервера с кодами.
 export type AppErrorCode =
   | 'INVALID_REQUEST'
   | 'UNSUPPORTED_URL'

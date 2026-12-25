@@ -88,14 +88,14 @@ describe('shared/summarize', () => {
       async (p) => {
         prompts.push(p);
         if (prompts.length === 1) return 'not json';
-        if (p.user.includes('Часть 1:')) return JSON.stringify({ shortResume: 'итог', ideas: ['общая идея'], conclusions: ['вывод'] });
+        if (/(^|\n)Часть 1[ :]/.test(p.user)) return JSON.stringify({ shortResume: 'итог', ideas: ['общая идея'], conclusions: ['вывод'] });
         const n = prompts.length;
         return JSON.stringify({ shortResume: `часть ${n}`, ideas: [`идея ${n}`], quotes: [{ text: `цитата ${n}`, timestamp: n * 100 }], timecodes: [{ text: `момент ${n}`, timestamp: n * 100 }] });
       },
       { segments, videoType: 'interview', language: 'ru', maxCharsPerRequest: 300 },
     );
     const merge = prompts[prompts.length - 1];
-    expect(merge?.user).toContain('Часть 1:');
+    expect(merge?.user).toMatch(/(^|\n)Часть 1[ :]/);
     expect(merge?.user).not.toContain('[00:'); // в объединение транскрипт не отправляется
     expect(result.shortResume).toBe('итог');
     expect(result.conclusions).toEqual(['вывод']);
@@ -109,7 +109,7 @@ describe('shared/summarize', () => {
     const result = await summarizeTranscript(
       async (p) => {
         calls += 1;
-        if (p.user.length > 200 && !p.user.includes('Часть 1:')) throw Object.assign(new Error('Request too large'), { status: 413 });
+        if (p.user.length > 200 && !/(^|\n)Часть 1[ :]/.test(p.user)) throw Object.assign(new Error('Request too large'), { status: 413 });
         return answer;
       },
       { segments, videoType: 'entertainment', language: 'ru', maxCharsPerRequest: 10_000 },

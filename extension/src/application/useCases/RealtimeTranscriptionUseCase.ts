@@ -1,3 +1,4 @@
+// Запись звука вкладки в реальном времени → Whisper. Для продукта: uC «Видео без субтитров».
 import { appendSegments } from '@domain/entities/Transcript';
 import { createVideoNote, type VideoNote } from '@domain/entities/VideoNote';
 import type { INoteRepository } from '@domain/ports/INoteRepository';

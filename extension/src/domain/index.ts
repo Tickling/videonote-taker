@@ -1,3 +1,4 @@
+// Общий экспорт слоя.
 export * from './errors';
 export * from './valueObjects/Timestamp';
 export * from './valueObjects/VideoUrl';

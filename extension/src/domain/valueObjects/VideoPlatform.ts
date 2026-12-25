@@ -1,3 +1,4 @@
+// Платформы: YouTube, Rutube, VK. Для продукта: youTube бесплатно, остальные — Pro.
 export enum VideoPlatform {
   YOUTUBE = 'youtube',
   RUTUBE = 'rutube',

@@ -1,0 +1,25 @@
+sequenceDiagram
+  autonumber
+  participant BG as Service worker
+  participant BE as Сервер VideoNote
+  participant Y as yt-dlp
+  participant PX as Прокси VPN-программы
+  participant YT as YouTube
+  BG->>BE: GET /api/health
+  BG->>BE: POST /api/podcast {url}
+  BE-->>BG: {jobId}
+  BE->>Y: -x --audio-format mp3 --newline
+  Y->>YT: Скачать аудио
+  YT--xY: Сеть недоступна (ConnectionReset)
+  BE->>BE: Системный прокси Windows? Порты 10808, 10809, 2080, 7890…
+  BE->>Y: Повтор с --proxy socks5://127.0.0.1:10808
+  Y->>PX: Через VPN
+  PX->>YT: Скачать аудио
+  YT-->>Y: Поток
+  loop Опрос каждые 1,5 с
+    BG->>BE: GET /api/podcast/:id
+    BE-->>BG: progress, stage
+  end
+  BG->>BE: GET /api/podcast/:id/file
+  BE-->>BG: MP3 (Content-Disposition: имя видео)
+  BG->>BG: chrome.downloads.download

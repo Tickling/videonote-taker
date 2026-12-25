@@ -1,4 +1,6 @@
 export enum VideoType {
+  /** Определить автоматически: тип выберет ИИ по названию и транскрипту */
+  AUTO = 'auto',
   EDUCATIONAL = 'educational',
   INTERVIEW = 'interview',
   ENTERTAINMENT = 'entertainment',
@@ -6,6 +8,7 @@ export enum VideoType {
 }
 
 export const VIDEO_TYPES: readonly VideoType[] = [
+  VideoType.AUTO,
   VideoType.EDUCATIONAL,
   VideoType.INTERVIEW,
   VideoType.ENTERTAINMENT,

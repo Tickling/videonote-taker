@@ -1,3 +1,4 @@
+// Чистка «галлюцинаций» Whisper.
 import type { Segment } from '../../domain/types.js';
 
 const HALLUCINATIONS = [

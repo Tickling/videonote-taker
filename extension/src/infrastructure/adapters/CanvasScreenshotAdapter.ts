@@ -1,3 +1,4 @@
+// Снимок кадра видео (canvas, запасной — снимок вкладки).
 import type { CapturedImage, IScreenshotService } from '@domain/ports/IScreenshotService';
 
 const MAX_WIDTH = 1280;

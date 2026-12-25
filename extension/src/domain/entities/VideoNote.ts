@@ -1,3 +1,4 @@
+// Заметка о видео: транскрипт, конспект, скриншоты; id = ключ видео. Для продукта: главная сущность.
 import type { VideoPlatform } from '../valueObjects/VideoPlatform';
 import type { VideoType } from '../valueObjects/VideoType';
 import type { VideoUrl } from '../valueObjects/VideoUrl';

@@ -1,3 +1,4 @@
+// Задача «по ссылке»: субтитры или аудио → Whisper → конспект.
 import { AppError, SubtitlesNotFoundError, toAppError } from '../domain/errors.js';
 import type {
   IAudioDownloader,

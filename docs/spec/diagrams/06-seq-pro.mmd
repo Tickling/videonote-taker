@@ -1,0 +1,30 @@
+sequenceDiagram
+  autonumber
+  actor K as Клиент
+  participant S as Настройки «⭐ Pro»
+  participant PAY as Платёжная система
+  actor A as Автор
+  participant T as license.mjs
+  participant LS as licenseStore
+  participant BG as Service worker
+  K->>S: «Попробовать 7 дней бесплатно»
+  S->>LS: startTrial() — trialStart = сегодня (один раз)
+  K->>S: Выбрать тариф «1 год» (+2 мес.)
+  S->>PAY: Оплатить (?plan=year)
+  PAY-->>A: Оплата получена
+  A->>T: node license.mjs year "Имя"
+  T->>T: exp = сегодня + 14 мес − 1 день, подпись ECDSA P-256
+  T-->>A: VNT1-…
+  A-->>K: Ключ
+  K->>S: Вставить ключ, «Активировать»
+  S->>LS: activateLicense(key)
+  LS->>LS: WebCrypto verify(открытый ключ)
+  alt Подпись верна
+    LS->>LS: chrome.storage.sync.license = key
+    LS-->>S: Pro до ДД.ММ.ГГГГ
+  else Неверна / повреждён
+    LS-->>S: «Ключ не подходит»
+  end
+  Note over BG,LS: При каждом подкасте / Rutube / VK
+  BG->>LS: requirePro(feature)
+  LS-->>BG: ok или PRO_REQUIRED

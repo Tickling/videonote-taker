@@ -28,6 +28,11 @@ const EnvSchema = z.object({
     .default('')
     .transform((v) => v.split(' ').filter(Boolean)),
   YTDLP_PROXY: optionalString,
+  // Сам искать прокси VPN-программы на компьютере, если сайт недоступен напрямую
+  YTDLP_AUTO_PROXY: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
   YTDLP_USE_NODE_JS_RUNTIME: z
     .enum(['true', 'false'])
     .default('true')

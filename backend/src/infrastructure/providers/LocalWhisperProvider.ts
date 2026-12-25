@@ -1,3 +1,4 @@
+// Локальный whisper.cpp.
 import { availableParallelism } from 'node:os';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';

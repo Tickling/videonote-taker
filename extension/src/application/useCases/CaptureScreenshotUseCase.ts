@@ -1,3 +1,4 @@
+// Скриншот кадра и привязка к фразе. Для продукта: uC «Скриншот».
 import { DomainError } from '@domain/errors';
 import type { Screenshot } from '@domain/entities/Screenshot';
 import { findSegmentAt } from '@domain/entities/Transcript';

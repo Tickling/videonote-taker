@@ -1,3 +1,5 @@
+// Интерфейс локального сервера: задачи, подкаст, проверка работы. Для продукта: реализация —
+// `BackendAPIAdapter`.
 import type { Segment } from '../entities/Segment';
 import type { TranscriptSource } from '../valueObjects/Providers';
 import type { VideoType } from '../valueObjects/VideoType';
@@ -43,6 +45,18 @@ export interface BackendHealth {
   localWhisper: boolean;
 }
 
+export interface PodcastJobStatus {
+  jobId: string;
+  status: 'processing' | 'completed' | 'failed';
+  progress: number;
+  stage: string;
+  title: string;
+  duration: number;
+  fileName?: string;
+  fileUrl?: string;
+  error?: { code: string; message: string };
+}
+
 export interface IBackendClient {
   transcribeByUrl(
     url: string,
@@ -53,4 +67,9 @@ export interface IBackendClient {
   getJobStatus(jobId: string): Promise<JobStatus>;
   transcribeChunk(audioBlob: Blob, timestamp: number, language?: string): Promise<Segment[]>;
   health(): Promise<BackendHealth>;
+  /** Подкаст: сервер скачивает всю аудиодорожку в MP3 */
+  startPodcast(url: string): Promise<{ jobId: string }>;
+  getPodcastStatus(jobId: string): Promise<PodcastJobStatus>;
+  /** Полный адрес файла подкаста на сервере */
+  absoluteUrl(path: string): Promise<string>;
 }

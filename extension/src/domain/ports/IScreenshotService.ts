@@ -1,3 +1,4 @@
+// Интерфейс снимка кадра.
 export interface CapturedImage {
   imageData: string; // data URL
   width: number;

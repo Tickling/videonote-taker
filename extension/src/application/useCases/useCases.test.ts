@@ -79,12 +79,14 @@ describe('GenerateSummaryUseCase', () => {
   const summaryService = (impl?: () => Promise<never>): ISummaryService & { generate: ReturnType<typeof vi.fn> } => ({
     generate: vi.fn(
       impl ??
-        (async () => ({
+        // Как настоящий сервис: пишет по выбранному типу, а «Авто» превращает в конкретный
+        (async (_transcript: unknown, videoType: VideoType) => ({
           shortResume: 'Кратко',
           keyPoints: [{ text: 'k', timestamp: new Timestamp(10) }],
           detailedNotes: '## Заметки',
           quotes: [],
-          videoType: VideoType.EDUCATIONAL,
+          videoType: videoType === VideoType.AUTO ? VideoType.INTERVIEW : videoType,
+          autoDetected: videoType === VideoType.AUTO,
           provider: SummaryProvider.GROQ,
         })),
     ),
@@ -93,7 +95,7 @@ describe('GenerateSummaryUseCase', () => {
   it('generates and stores a summary with the chosen provider and type', async () => {
     const { notes, note } = await transcribed();
     const groq = summaryService();
-    const factory = new SummaryServiceFactory(groq, summaryService(), new InMemorySettingsRepository({ ...DEFAULT_SETTINGS, groqApiKey: 'gsk' }));
+    const factory = new SummaryServiceFactory({ groq: groq, gpt4o: summaryService() }, new InMemorySettingsRepository({ ...DEFAULT_SETTINGS, groqApiKey: 'gsk' }));
     const updated = await new GenerateSummaryUseCase(factory, notes, silentLogger).execute({ noteId: note.id, videoType: VideoType.MOVIE });
     expect(updated.summary?.shortResume).toBe('Кратко');
     expect(updated.summary?.videoType).toBe(VideoType.MOVIE);
@@ -101,9 +103,19 @@ describe('GenerateSummaryUseCase', () => {
     expect(groq.generate).toHaveBeenCalledWith(note.transcript, VideoType.MOVIE, [], expect.objectContaining({ language: 'ru', title: 'Лекция' }));
   });
 
+  it('«Авто»: в заметку сохраняется тип, который определил сервис', async () => {
+    const { notes, note } = await transcribed();
+    const groq = summaryService();
+    const factory = new SummaryServiceFactory({ groq: groq, gpt4o: summaryService() }, new InMemorySettingsRepository({ ...DEFAULT_SETTINGS, groqApiKey: 'gsk' }));
+    const updated = await new GenerateSummaryUseCase(factory, notes, silentLogger).execute({ noteId: note.id, videoType: VideoType.AUTO });
+    expect(groq.generate).toHaveBeenCalledWith(note.transcript, VideoType.AUTO, [], expect.anything());
+    expect(updated.videoType).toBe(VideoType.INTERVIEW);
+    expect(updated.summary?.autoDetected).toBe(true);
+  });
+
   it('fails for missing notes and empty transcripts', async () => {
     const notes = new InMemoryNoteRepository();
-    const factory = new SummaryServiceFactory(summaryService(), summaryService(), new InMemorySettingsRepository({ ...DEFAULT_SETTINGS, groqApiKey: 'gsk' }));
+    const factory = new SummaryServiceFactory({ groq: summaryService(), gpt4o: summaryService() }, new InMemorySettingsRepository({ ...DEFAULT_SETTINGS, groqApiKey: 'gsk' }));
     const uc = new GenerateSummaryUseCase(factory, notes, silentLogger);
     await expect(uc.execute({ noteId: 'nope' })).rejects.toThrow(NoteNotFoundError);
     const { note } = await transcribed(notes);
@@ -116,7 +128,7 @@ describe('GenerateSummaryUseCase', () => {
     const broken = summaryService(async () => {
       throw new Error('boom');
     });
-    const factory = new SummaryServiceFactory(broken, broken, new InMemorySettingsRepository({ ...DEFAULT_SETTINGS, groqApiKey: 'gsk' }));
+    const factory = new SummaryServiceFactory({ groq: broken, gpt4o: broken }, new InMemorySettingsRepository({ ...DEFAULT_SETTINGS, groqApiKey: 'gsk' }));
     await expect(new GenerateSummaryUseCase(factory, notes, silentLogger).execute({ noteId: note.id })).rejects.toThrow(/boom/);
   });
 });

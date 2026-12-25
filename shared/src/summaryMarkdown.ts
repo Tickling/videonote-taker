@@ -1,3 +1,4 @@
+// Конспект → Markdown. Для продукта: экспорт и копирование.
 import { formatTimecode } from './timecode.js';
 import type { RawSummary, VideoTypeId } from './summaryContract.js';
 import { buildSummarySections, type SummarySection } from './summaryLayout.js';

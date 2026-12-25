@@ -1,0 +1,54 @@
+erDiagram
+  VideoNote ||--|| Transcript : содержит
+  Transcript ||--o{ Segment : "фразы"
+  VideoNote ||--o| Summary : "конспект"
+  VideoNote ||--o{ Screenshot : "кадры"
+  VideoNote ||--o| TaskState : "task:id"
+  VideoNote ||--o| PodcastState : "podcast:id"
+  UserSettings ||--o{ ProviderKey : "ключи нейросетей"
+  License ||--|| ProStatus : "вычисляется"
+  VideoNote {
+    string id "platform_videoId"
+    string url
+    string title
+    string platform "youtube | rutube | vk"
+    string videoType "auto | educational | interview | entertainment | movie"
+    string language
+  }
+  Segment {
+    number start "сек"
+    number end "сек"
+    string text
+  }
+  Summary {
+    string about "О чём видео"
+    list keyIdeas
+    list quotes
+    list timecodes
+    list topics "Подробно по темам"
+  }
+  Screenshot {
+    number time
+    string dataUrl
+    string comment
+  }
+  TaskState {
+    string status "running | completed | failed"
+    number progress
+    number etaSeconds
+    string notice
+  }
+  PodcastState {
+    string method "browser | server | recording"
+    string status
+    string fileName
+    number downloadId
+  }
+  License {
+    string key "VNT1-payload.signature"
+    string trialStart
+  }
+  ProStatus {
+    string kind "free | trial | pro | expired | owner"
+    string until
+  }

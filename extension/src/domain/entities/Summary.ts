@@ -1,3 +1,4 @@
+// Конспект: «О чём видео», идеи, цитаты, таймкоды….
 import type { SummaryProvider } from '../valueObjects/Providers';
 import type { Timestamp } from '../valueObjects/Timestamp';
 import type { VideoType } from '../valueObjects/VideoType';
@@ -31,6 +32,10 @@ export interface Summary {
   furtherReading?: ReadingItem[];
   example?: string;
   videoType: VideoType;
+  /** Тип выбран автоматически (пользователь указал «Авто») */
+  autoDetected?: boolean;
   provider: SummaryProvider; // какой LLM использовался
+  /** Модель, которая написала конспект (например, gemini-2.5-flash) */
+  model?: string;
   createdAt?: Date;
 }

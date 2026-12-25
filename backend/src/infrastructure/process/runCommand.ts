@@ -1,3 +1,4 @@
+// Безопасный запуск внешних программ с потоковым выводом.
 import { spawn } from 'node:child_process';
 
 export interface CommandResult {
@@ -21,6 +22,8 @@ export class CommandError extends Error {
 export interface RunOptions {
   timeoutMs?: number;
   cwd?: string;
+  /** Вывод программы по мере появления (для прогресса) */
+  onOutput?: (text: string) => void;
 }
 
 /** Запуск внешней программы без shell (аргументы не интерпретируются — нет инъекций). */
@@ -39,7 +42,10 @@ export function runCommand(bin: string, args: string[], options: RunOptions = {}
         }, options.timeoutMs)
       : null;
 
-    child.stdout.on('data', (d: Buffer) => out.push(d));
+    child.stdout.on('data', (d: Buffer) => {
+      out.push(d);
+      options.onOutput?.(d.toString('utf8'));
+    });
     child.stderr.on('data', (d: Buffer) => err.push(d));
     child.on('error', (error: NodeJS.ErrnoException) => {
       if (timer) clearTimeout(timer);

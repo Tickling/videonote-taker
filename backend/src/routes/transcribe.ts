@@ -1,3 +1,4 @@
+// API задач «по ссылке» и real-time фрагментов.
 import type { FastifyInstance } from 'fastify';
 import { parseVideoUrl } from '@shared/videoUrl.js';
 import type { TranscribeChunkUseCase } from '../application/TranscribeChunkUseCase.js';

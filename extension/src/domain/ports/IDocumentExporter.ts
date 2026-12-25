@@ -1,3 +1,4 @@
+// Интерфейс выгрузки (Word, Markdown).
 import type { VideoNote } from '../entities/VideoNote';
 
 export interface IDocumentExporter {

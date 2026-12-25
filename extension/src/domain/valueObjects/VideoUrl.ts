@@ -1,3 +1,4 @@
+// Ссылка на видео: платформа, id, ключ заметки.
 import { buildTimestampUrl, parseVideoUrl, type ParsedVideoUrl } from '@shared/videoUrl';
 import { UnsupportedVideoUrlError } from '../errors';
 import type { Timestamp } from './Timestamp';

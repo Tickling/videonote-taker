@@ -1,3 +1,4 @@
+// Нарезка аудио под лимит Whisper.
 import { readdir, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { AppError } from '../../domain/errors.js';
